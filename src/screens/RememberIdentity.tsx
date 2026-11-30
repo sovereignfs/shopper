@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { rememberIdentity, rememberKeySource } from '../identity';
-import { type LocalDatabase, openLocal } from '../local/db';
+import { openLocal } from '../local/db';
 import { rememberIdentityInDb } from '../local/identity';
 import type { PageKeySource } from '../keys/keys';
 
