@@ -5,8 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@sovereignfs/ui';
 import { isId } from '../actions/format';
-import { type Identity, readIdentity, readKeySource, rememberIdentity } from '../identity';
-import { readIdentityFromDb } from '../local/identity';
+import { type Identity, readIdentity, readKeySource } from '../identity';
 import { KeysProvider, parseKeySource } from '../keys/keys';
 import { LocalProvider } from '../local/react';
 import { answersOffline } from '../sw/shared';
@@ -28,10 +27,6 @@ import { UndoProvider } from './Undo';
  * composition the server's layout makes, and **chooses the screen from the address**, since the page it came in is not the page of the address: the front
  * address and `/home` are Home, `/l/<id>` that list (its settings are a dialog over it, `?settings=`), `/l/<id>/settings` an old address that goes there, `/shop?l=<id>` shopping mode, and `/inventory` the person's Inventory, `/cards` their loyalty cards and `/cards/<id>` one of them. The screens read the
  * device's store and write through `commit`, so they need none of the server. Any other address says it needs a connection (`answersOffline`).
- *
- * **Identity persistence** (task 0003): The shell reads identity from localStorage first (for performance). If that's empty, it falls back to IndexedDB,
- * which now stores identity alongside the working copy data. This ensures that even if localStorage is cleared (e.g., Safari private browsing, browser
- * settings), the identity remains in IndexedDB and can be restored.
  */
 const LIST = /^\/l\/([0-9a-f-]{36})$/;
 const LIST_SETTINGS = /^\/l\/([0-9a-f-]{36})\/settings$/;
@@ -40,61 +35,7 @@ const CARD = /^\/cards\/([0-9a-f-]{36})$/;
 export function OfflineApp() {
   // Not known until the page is in the browser: the server renders nothing of a person.
   const [who, setWho] = useState<Identity | null | undefined>(undefined);
-  useEffect(() => {
-    // Read identity - try localStorage first (fast, existing behavior), then IndexedDB as fallback
-    void (async () => {
-      try {
-        const fromStorage = readIdentity();
-        if (fromStorage) {
-          setWho(fromStorage);
-          return;
-        }
-        // If localStorage is empty, try IndexedDB (the new persistence method)
-        // We need to find which account's database to read from
-        // Look for any shopper-<account-id> localStorage entries to get account IDs
-        const accounts: string[] = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          if (key && key.startsWith('shopper-') && key !== 'shopper.me' && key !== 'shopper.keys') {
-            const parts = key.split('-');
-            const accountId = parts.slice(1).join('-'); // Handle multiple dashes in account ID
-            if (accountId && /^[0-9a-f-]{36}$/.test(accountId)) {
-              accounts.push(accountId);
-            }
-          }
-        }
-        // Also check for any IndexedDB databases by trying common account patterns
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          if (key && key.startsWith('shopper.me-')) {
-            const accountId = key.substring('shopper.me-'.length);
-            if (accountId && /^[0-9a-f-]{36}$/.test(accountId)) {
-              accounts.push(accountId);
-            }
-          }
-        }
-        // Remove duplicates
-        const uniqueAccounts = Array.from(new Set(accounts));
-        // Try each account's IndexedDB
-        for (const accountId of uniqueAccounts) {
-          try {
-            const fromDb = await readIdentityFromDb(accountId);
-            if (fromDb) {
-              // Also update localStorage for future fast reads
-              rememberIdentity(fromDb);
-              setWho(fromDb);
-              return;
-            }
-          } catch {
-            // Continue to next account
-          }
-        }
-        setWho(null);
-      } catch {
-        setWho(null);
-      }
-    })();
-  }, []);
+  useEffect(() => setWho(readIdentity()), []);
   // Read once: the provider makes its way to the key from it, and must not make a new one at each render.
   const [keySource] = useState(() => parseKeySource(readKeySource()));
 

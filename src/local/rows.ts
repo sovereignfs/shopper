@@ -59,12 +59,6 @@ export interface HouseholdRecord {
   readonly cursor: number;
 }
 
-export interface IdentityRecord {
-  readonly accountId: string;
-  readonly name: string;
-  readonly email: string;
-}
-
 export type RowOf = {
   list: ListRow;
   item: ItemRow;

@@ -3,9 +3,6 @@
  * person's id, name and address: what the account menu shows and which working copy to open. It is written by every signed-in page, read only by the
  * shell, and **removed when the person signs out** (`leaveDevice`), as the working copy is. It is never in the service worker's cache, nor in any page
  * the worker keeps: those hold nothing of a person.
- *
- * This is the entry point for identity storage. The actual persistence is in `src/local/identity.ts` (IndexedDB), with localStorage as a fallback for
- * backwards compatibility.
  */
 export const IDENTITY_KEY = 'shopper.me';
 
@@ -60,23 +57,6 @@ export function forgetIdentity(): void {
     if (who) window.localStorage.removeItem(`shopper.encrypted.${who.id}`);
     // The apps core listed for the account, for the launcher (`src/frame/launcher-apps.ts`).
     if (who) window.localStorage.removeItem(`shopper.apps.${who.id}`);
-    // Also remove from IndexedDB for complete cleanup (task 0003)
-    if (who) {
-      void (async () => {
-        try {
-          const { openLocal } = await import('./local/db');
-          const { IDENTITY_KEY } = await import('./local/identity');
-          const db = await openLocal(who.id);
-          try {
-            await db.delete('identity', IDENTITY_KEY);
-          } finally {
-            db.close();
-          }
-        } catch {
-          // Database might not exist or be inaccessible
-        }
-      })();
-    }
   } catch {
     // Nothing to remove from.
   }
