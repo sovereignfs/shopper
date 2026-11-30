@@ -5,6 +5,7 @@ import type {
   CardRow,
   CategoryRow,
   HouseholdRecord,
+  IdentityRecord,
   InventoryRow,
   ItemRow,
   ListCardRow,
@@ -92,6 +93,7 @@ export interface LocalSchema extends DBSchema {
   outbox: { key: number; value: OutboxEntry };
   failed: { key: number; value: FailedEntry };
   meta: { key: string; value: unknown };
+  identity: { key: string; value: IdentityRecord };
 }
 
 export type LocalDatabase = IDBPDatabase<LocalSchema>;
@@ -113,10 +115,11 @@ export const WRITE_STORES = [
   'outbox',
   'failed',
   'meta',
+  'identity',
 ] as const;
 
 /** The version of the stores. A change to them adds a step to `upgrade` and raises this; it never edits an earlier step. */
-export const LOCAL_VERSION = 7;
+export const LOCAL_VERSION = 8;
 
 /** The database for an account (DESIGN.md §12.1). */
 export const localName = (accountId: string): string => `shopper-${accountId}`;
@@ -190,6 +193,8 @@ export async function openLocal(
         links.createIndex('byList', 'listId');
         links.createIndex('byCard', 'cardId');
       }
+      // Version 8: identity storage. Keeps who is signed in on the device, for the offline shell (task 0003). Nothing to reset: identity was never stored.
+      if (oldVersion < 8) db.createObjectStore('identity', { keyPath: 'accountId' });
     },
     // Another tab is deleting this account's database (it signed out, or the account was deleted): this connection is in the way, so it lets go. Without it
     // the deletion waits for every tab to close, and a person who signed out would still have their lists on the device.
