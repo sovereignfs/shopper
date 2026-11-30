@@ -1,0 +1,7 @@
+.container {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  touch-action: none;
+  /* Disable default touch actions to allow custom swipe handling */
+}
