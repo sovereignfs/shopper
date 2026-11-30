@@ -6,6 +6,18 @@ All notable changes to Shopper are recorded here. The format follows [Keep a Cha
 Each version's section is also its GitHub release notes. It is written in the change that sets the version, dated that day, and a promotion
 titled `Release vX.Y.Z` is refused without it (RELEASING.md).
 
+## [0.9.0] - 2026-11-30
+
+### Added
+
+- **Swipe left or right on a list to go to the next or the previous one,** on a touch screen. After the last list comes the first.
+- **The phone's footer has Inventory,** beside Home, **and Settings,** at the right, beside Loyalty cards.
+
+### Changed
+
+- **_Lists_ in the phone's footer opens your lists as a grid,** each with its icon in its colour and how many items are open on it, and _New list_
+  after the last. Archived lists are in the menu that the header's button opens.
+
 ## [0.8.8] - 2026-11-26
 
 ### Security
