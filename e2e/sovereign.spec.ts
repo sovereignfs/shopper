@@ -266,7 +266,10 @@ test.describe('an instance that signs in through Sovereign only, with sign-up cl
     };
     expect(body.head.version).toMatch(/^\d+\.\d+\.\d+/);
     expect(body.records.some((part) => part.kind === 'person')).toBe(true);
-    await page.keyboard.press('Escape');
+    // The page was loaded afresh on the way back, and its dialog is there only once its own code has run: Escape pressed before that closes nothing, and
+    // Sign out is then looked for under an open dialog. The button is waited for.
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toHaveCount(0);
     await signOut(page);
   });
 

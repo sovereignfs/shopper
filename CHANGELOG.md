@@ -6,6 +6,25 @@ All notable changes to Shopper are recorded here. The format follows [Keep a Cha
 Each version's section is also its GitHub release notes. It is written in the change that sets the version, dated that day, and a promotion
 titled `Release vX.Y.Z` is refused without it (RELEASING.md).
 
+## [0.9.0] - 2026-11-30
+
+### Added
+
+- **Swipe left or right on a list to go to the next or the previous one,** on a touch screen. After the last list comes the first.
+- **The phone's footer has Inventory,** beside Home, **and Settings,** at the right, beside Loyalty cards.
+
+### Changed
+
+- **_Lists_ in the phone's footer opens your lists as a grid,** each with its icon in its colour and how many items are open on it, and _New list_
+  after the last. Archived lists are in the menu that the header's button opens.
+
+### Fixed
+
+- **Opening Shopper keeps you signed in.** A sign-in lasts a week from when it was last renewed, and using Shopper is meant to renew it. Opening the
+  app renewed it on the server and not in the browser, so an app that loads afresh when it is opened, as one installed on a phone often does, was
+  signed out a week after signing in; with a connection, the front page then stood where your lists had been. Both are renewed now, with Shopper's own
+  accounts and through Sovereign. A sign-in within a day of running out when the server is updated may still end once.
+
 ## [0.8.8] - 2026-11-26
 
 ### Security

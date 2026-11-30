@@ -1124,6 +1124,10 @@ preset in a store of its own (`shopper_auth`), its tables the package's. **An in
   cannot sign in while it is in suite mode; giving them a way across to core is a candidate (15.5), not designed.
 - A session that came from core is checked against it every hour, and signing out of one goes through core's sign-out, which decides what else it
   ends.
+- **A session lasts a week from when it was last renewed, and using Shopper renews it,** once a day at most, in the store and in the browser's cookie
+  together: by a request that can answer with the cookie, the first of which is the sync every signed-in page begins with. **A page's render reads the
+  session and renews nothing** (`src/auth/session.ts`), since it cannot send the cookie: renewed there, the store alone moved on, and an installed app,
+  which loads afresh when it is opened, was signed out a week after signing in.
 - **Making an account makes its person and its own group, with a first list** (§6.1, §7.1), or, through an invitation, also joins that list.
 - **There is no linking** of a core account and a local one: an instance has one kind (task 2.9 is superseded). Name, email and picture from core are
   read from the session at each sign-in, and shown read only (§17).
@@ -1284,7 +1288,7 @@ their own first list.
   list shows as the design system's `AvatarStack` (16.3, in `@sovereignfs/ui` 0.107.0), on a list of more than one person.
 - **A brand-new account** opens Home, whose Continue is its _Groceries_, with one line: "Add what you need. To shop with others, press Share." **A
   person who arrived by an invitation** lands on that list, not on Home.
-- **On a phone** Home is the footer's left icon (§16.11), and it links to Inventory.
+- **On a phone** Home is the footer's first icon, with Inventory beside it (§16.11); Home links to Inventory too.
 
 ### 16.5 A list
 
@@ -1299,6 +1303,9 @@ their own first list.
   (§16.7): opening a panel changes nothing, so a stray tap while scrolling costs nothing. The edit icon (`square-pen`, 16.18) stays on the row, as the
   visible sign and for a keyboard and a screen reader; there is no long press. Shopping mode keeps the whole row as the tick's target (§11.1).
   Dragging reorders within a category.
+- **On a touch screen a swipe goes to the list beside this one,** left to the next and right to the previous in the drawer's order (§16.11), round at
+  both ends; archived lists are not among them. The page still scrolls up and down: a drag that sets off up or down is a scroll, and one that starts on
+  a control (a tick box, a drag handle, the add field) or in a dialog is that one's. Nothing needs the swipe: the drawer reaches every list.
 - **Bought (n)**, collapsed under the open items, each with who ticked it; _Clear bought_ beside it.
 - **Empty:** "Nothing on Groceries. Add something above, or pick from Often bought," with the often-bought products as chips.
 - **The list's settings** open as the settings dialog (§17) over the list, at `?settings=general`, from the menu: **General** (name, icon and colour,
@@ -1394,11 +1401,12 @@ against what this design asks of it in the task that first uses it, and a gap go
 
 **One responsive tree:** the same routes and decisions at every width, only rendering forked (the guide's rule).
 
-- **`MobileFooter`** (RFC 0005): the left icon opens **Home** (§16.4, which links to Inventory); the middle button opens **the lists drawer**, every
-  list, own then shared, with its icon, colour and open count, and _New list_; the right icon opens **Loyalty cards** (§16.14). The header's menu
-  button opens the same drawer. **There is no app launcher on a phone** for now. Settings and Notifications are in the avatar's menu, as on a desktop;
-  the bell stays in the header. **Add** is a floating button above the footer on a list, opening the add field (phase 2; until then the add field
-  sits at the top of a list).
+- **`MobileFooter`** (RFC 0005): **Home** (§16.4) and **Inventory** (§16.8) on the left, **Loyalty cards** (§16.14) and **Settings** (§17) on the
+  right, as many on one side as on the other. The middle button opens **the lists drawer**, a grid of tiles: every list, own then shared, with its
+  icon, colour and open count, under a shared one whose it is, and _New list_ last; choosing one closes it. The header's menu button opens the
+  sidebar's blocks in the frame's own drawer (§16.2), which is where a phone has the archived lists. **There is no app launcher on a phone** for now.
+  Settings is in the avatar's menu too, with Notifications, as on a desktop; the bell stays in the header. **Add** is a floating button above the
+  footer on a list, opening the add field (phase 2; until then the add field sits at the top of a list).
 - A list is full-width; its name keeps to one line, and an item's quantity and note sit under its name. Shopping mode hides the footer.
 - **Installable as a PWA,** with the suite's worker, `@sovereignfs/pwa`'s (17.2): it keeps the shell by allow-list and the one shell page, which holds
   nothing of a person; with no network, every address is answered with the kept shell, which reads the device's store and shows a signed-in screen (a

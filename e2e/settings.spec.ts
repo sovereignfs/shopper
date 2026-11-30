@@ -246,7 +246,7 @@ test('opened from a page, a section is chosen and a setting changed in place: on
   await expect(dialog(page).getByText('Saved.')).toBeVisible();
 });
 
-/** Settings on a phone is in the avatar's menu: the footer's right icon is the cards (24.3). */
+/** Settings on a phone by the avatar's menu; the footer has it too (`phone.spec.ts`). */
 async function settingsFromMenu(page: Page) {
   await page.getByRole('button', { name: 'User menu' }).click();
   await page.getByRole('menuitem', { name: 'Settings' }).click();
@@ -255,7 +255,7 @@ async function settingsFromMenu(page: Page) {
 test.describe('on a phone', () => {
   test.use({ viewport: PHONE });
 
-  test('Settings from the avatar’s menu is the sections, and reaching a list from the drawer closes it', async ({
+  test('Settings from the avatar’s menu is the sections, and reaching a list from the footer’s grid closes it', async ({
     page,
     baseURL,
   }) => {
@@ -278,7 +278,7 @@ test.describe('on a phone', () => {
       .getByRole('button', { name: 'Lists' })
       .click();
     await page
-      .getByRole('dialog', { name: 'Shopper' })
+      .getByRole('dialog', { name: 'Lists' })
       .getByRole('link', { name: /Groceries/ })
       .click();
     await expect(dialog(page)).toHaveCount(0);

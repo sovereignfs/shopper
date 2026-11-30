@@ -1,0 +1,90 @@
+/* The lists drawer of the phone's footer (DESIGN.md §16.11): a grid of tiles. The drawer scrolls what is taller than it. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: var(--sv-space-4);
+  margin: 0;
+  padding: var(--sv-space-4);
+  list-style: none;
+}
+
+.grid li {
+  display: flex;
+  min-width: 0;
+}
+
+.tile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sv-space-2);
+  min-width: 0;
+  padding: var(--sv-space-3);
+  color: var(--sv-color-text-primary);
+  font: inherit;
+  text-decoration: none;
+  background: var(--sv-color-surface-raised);
+  border: var(--sv-border-width-hairline) solid var(--sv-color-border);
+  border-radius: var(--sv-radius-lg);
+  cursor: pointer;
+}
+
+.tile:hover {
+  background: var(--sv-color-surface-sunken);
+}
+
+.tile[aria-current='page'] {
+  background: var(--sv-color-accent-subtle);
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--sv-color-focus-ring);
+  outline-offset: 2px;
+}
+
+.mark {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+}
+
+/* How many items are open, at the mark's corner. */
+.badge {
+  position: absolute;
+  top: 0;
+  right: calc(-1 * var(--sv-space-2));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 var(--sv-space-1);
+  color: var(--sv-color-text-on-accent);
+  font-size: var(--sv-font-size-xs);
+  font-weight: var(--sv-font-weight-semibold);
+  background: var(--sv-color-accent);
+  border-radius: var(--sv-radius-full);
+}
+
+.name,
+.note {
+  width: 100%;
+  overflow: hidden;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.name {
+  font-size: var(--sv-font-size-sm);
+  font-weight: var(--sv-font-weight-medium);
+}
+
+.note {
+  color: var(--sv-color-text-muted);
+  font-size: var(--sv-font-size-xs);
+}

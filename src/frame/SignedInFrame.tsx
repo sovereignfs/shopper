@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import {
   AppFrame,
+  Drawer,
   type AppSidebarItem,
   type AppSidebarAction,
   type AppSidebarLinkProps,
@@ -15,6 +16,7 @@ import { useLocalOptional, useLocalQuery } from '../local/react';
 import { site } from '../site';
 import { ArchivedToggle } from './ArchivedToggle';
 import { NEW_LIST, archivedCount, blocksOf } from './blocks';
+import { ListDrawer } from './ListDrawer';
 import { migrateSidebar } from './migrate';
 import { NewListDialog } from './NewListDialog';
 import { addressOf, pageKind } from './page-kind';
@@ -24,7 +26,7 @@ import { Wordmark } from './Wordmark';
  * **The frame of every signed-in page** (RFC 0005, DESIGN.md §16.2, §16.11): `@sovereignfs/ui`'s `AppFrame`, which draws the header, the sidebar, the content and, on a phone,
  * the header, the content, the footer and a drawer, and which makes `#sv-app-shell`, the root overlays portal into. Shopper gives it only what is its own: the wordmark, the
  * blocks (`blocksOf`, from the places the device holds), _New list_ and the toggle for archived lists, the footer's places, the avatar's menu, and, in suite mode, the
- * launcher (`launcher`). **The same routes on both:** the frame decides what is drawn by the screen, and nothing here changes an address; no Shopper file asks for a width
+ * launcher (`launcher`). The one thing drawn beside the frame is the grid of lists the phone's footer opens (`ListDrawer`). **The same routes on both:** the frame decides what is drawn by the screen, and nothing here changes an address; no Shopper file asks for a width
  * (`src/ui/no-fork.test.ts`). The right column for an item is not the frame's: the list and shopping mode place it (`ItemBeside`), where the item's data is.
  *
  * The page the service worker keeps, before the device has a working copy to read, has no lists to show, and shows Home, Inventory and Loyalty cards alone.
@@ -115,6 +117,10 @@ function Frame({
     archived: archived && away > 0,
     onNew: setNaming,
   });
+  // The grid of lists the phone's footer opens. The header's menu button opens the frame's own drawer.
+  const [listsOpen, setListsOpen] = useState(false);
+  const closeLists = () => setListsOpen(false);
+
   return (
     <>
       <AppFrame
@@ -134,13 +140,19 @@ function Frame({
           ? {}
           : {
               footer: {
-                // Home, the lists' drawer in the middle, and the loyalty cards (RFC 0007): the footer needs one on each side. Settings is the avatar's menu.
+                // Home and Inventory, the lists' grid in the middle, then the loyalty cards and Settings: the footer needs as many on one side as on the other.
                 leftIcons: [
                   {
                     icon: <Icon name="house" size="md" aria-hidden />,
                     label: 'Home',
                     href: '/',
                     active: pathname === '/',
+                  },
+                  {
+                    icon: <Icon name="package" size="md" aria-hidden />,
+                    label: 'Inventory',
+                    href: '/inventory',
+                    active: pathname === '/inventory',
                   },
                 ],
                 rightIcons: [
@@ -150,15 +162,34 @@ function Frame({
                     href: '/cards',
                     active: pathname === '/cards' || pathname.startsWith('/cards/'),
                   },
+                  {
+                    icon: <Icon name="settings" size="md" aria-hidden />,
+                    label: 'Settings',
+                    href: '/settings',
+                    active: pathname === '/settings' || pathname.startsWith('/settings/'),
+                  },
                 ],
                 launcherLabel: 'Lists',
                 launcherIcon: <Icon name="list-todo" size="md" aria-hidden />,
+                launcherOpen: listsOpen,
+                onOpenApps: () => setListsOpen(true),
               },
             })}
       >
         {children}
       </AppFrame>
       {naming ? <NewListDialog place={naming} onClose={() => setNaming(null)} /> : null}
+      <Drawer open={listsOpen} onClose={closeLists} aria-label="Lists">
+        <ListDrawer
+          places={places}
+          pathname={pathname}
+          onPick={closeLists}
+          onNew={(place) => {
+            closeLists();
+            setNaming(place);
+          }}
+        />
+      </Drawer>
     </>
   );
 }

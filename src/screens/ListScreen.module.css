@@ -5,6 +5,20 @@
   padding: var(--sv-space-6);
 }
 
+/* A finger scrolls the page and zooms it as ever; going sideways is the swipe to the next list (`list-swipe.ts`). What is dragged off the side is cut there
+   and nowhere else: `clip` makes no scroll container, so the add field's suggestions still open past the page's end. */
+.swipe {
+  display: flex;
+  flex-direction: column;
+  overflow-x: clip;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* The page fills what is swiped, which fills its column, so that the space under a short list can be swiped too. */
+.swipe > .page {
+  flex: 1;
+}
+
 .header {
   display: flex;
   align-items: center;

@@ -12,12 +12,25 @@ export type Session = NonNullable<Awaited<ReturnType<Auth['api']['getSession']>>
 /**
  * The signed-in person's session, or null: nobody is signed in, or sign-in is off. Read through the package (auth.md §6), which refuses a
  * deactivated account's session whatever the table says.
+ *
+ * **Reading it here renews nothing** (DESIGN.md §15.1). Only pages read it here, and a page's render cannot write a cookie: left to itself,
+ * better-auth moves the session's end on in the database, fails to send the cookie without a word, and the request that follows finds nothing to
+ * renew. So an app that loads afresh each time it is opened, as an installed one does, was signed out a week after signing in. **A route renews
+ * it,** and answers with the cookie: first the sync that every signed-in page begins with.
  */
 export async function getSession(): Promise<Session | null> {
   const auth = await getAuth();
   if (!auth) return null;
-  return (await readSession(auth, await headers())) as Session | null;
+  return (await readSession(withoutRenewal(auth), await headers())) as Session | null;
 }
+
+/** The same sign-in, whose reads leave a session's end where it is. */
+const withoutRenewal = (auth: Auth) => ({
+  api: {
+    getSession: (input: { headers: Headers; query: { disableCookieCache: true } }) =>
+      auth.api.getSession({ ...input, query: { ...input.query, disableRefresh: true } }),
+  },
+});
 
 /**
  * For a page or action that is only for someone signed in: **the account id** (better-auth's user id), which is what everything of a person is

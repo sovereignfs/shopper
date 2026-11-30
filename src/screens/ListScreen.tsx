@@ -22,6 +22,7 @@ import { isGroceryIcon } from '../catalog/icons';
 import { suggest } from '../catalog/suggest';
 import { readView, type View, writeView } from '../lists/view-preference';
 import { type ListData, listViewOf, rememberList } from '../local/listview';
+import { placesOf } from '../local/places';
 import { useLocal, useLocalQuery } from '../local/react';
 import {
   type Group,
@@ -38,6 +39,7 @@ import styles from './ListScreen.module.css';
 import { AddField } from './AddField';
 import { ItemBeside, useItemParam, useQueryParam } from './ItemEditor';
 import { ListGlyph } from './ListGlyph';
+import { listBeside, useListSwipe } from './list-swipe';
 import { ListSettingsDialog, sectionOfAddress } from './ListSettingsDialog';
 import { ShareDialog } from './ShareDialog';
 import { shopEntry } from './shop-entry';
@@ -110,6 +112,15 @@ function Loaded({ data }: { data: Found }) {
   const router = useRouter();
   const pathname = usePathname();
   const { list, items, categories, me } = data;
+  // A swipe goes to the list beside this one in the drawer's order, read from the device when it is made.
+  const swipe = useListSwipe((direction) => {
+    if (!client) return;
+    void placesOf(client.db).then((places) => {
+      const ids = places.flatMap((place) => place.lists.map((each) => each.list.id));
+      const next = listBeside(ids, list.id, direction);
+      if (next) router.push(`/l/${next}`);
+    });
+  });
   /**
    * Opens a section of the list's settings. On the list's own address that is the address's `?settings=`, written with the browser's own history so that it works
    * with no network; from the front address, which draws the last list and would draw none once it is archived, the dialog is opened on the list's own address.
@@ -138,64 +149,71 @@ function Loaded({ data }: { data: Found }) {
 
   return (
     <ItemBeside data={data} change={change}>
-      <div className={styles.page}>
-        <Header
-          name={list.name}
-          appearance={list}
-          id={list.id}
-          householdId={list.householdId}
-          share={() => sharing.open('1')}
-          openSettings={() => openSettings('general')}
-          shop={list.archivedAt === null && open.length > 0}
-          view={view}
-          setView={setView}
-          canClear={bought.length > 0}
-          clear={() => void clear()}
-        />
-        {list.archivedAt !== null ? (
-          <p className={styles.note}>
-            This list is archived.{' '}
-            <button
-              type="button"
-              className={styles.linkButton}
-              onClick={() => openSettings('archive')}
-            >
-              Restore it in its settings
-            </button>{' '}
-            to use it again.
-          </p>
-        ) : null}
-        {list.archivedAt === null ? <AddField data={data} change={change} /> : null}
-        {sharing.value === '1' ? <ShareDialog data={data} onClose={sharing.close} /> : null}
-        {settings.value !== null ? (
-          <ListSettingsDialog
-            data={data}
-            section={sectionOfAddress(settings.value)}
-            onSection={(next) => settings.replace(next ?? '')}
-            onClose={settings.close}
+      <div className={styles.swipe} {...swipe.handlers}>
+        <div className={styles.page} ref={swipe.ref}>
+          <Header
+            name={list.name}
+            appearance={list}
+            id={list.id}
+            householdId={list.householdId}
+            share={() => sharing.open('1')}
+            openSettings={() => openSettings('general')}
+            shop={list.archivedAt === null && open.length > 0}
+            view={view}
+            setView={setView}
+            canClear={bought.length > 0}
+            clear={() => void clear()}
           />
-        ) : null}
-        {open.length === 0 && bought.length === 0 ? (
-          <Empty data={data} change={change} />
-        ) : (
-          <>
-            {open.length === 0 ? (
-              <p className={styles.note}>Everything on {list.name} is ticked.</p>
-            ) : null}
-            {view === 'aisle' ? (
-              <ByAisle groups={groupByAisle(open, categories)} data={data} onTick={tick} />
-            ) : (
-              <ul className={styles.items} aria-label="Items in the order added">
-                {inOrderAdded(open).map((item) => (
-                  <li key={item.id}>
-                    <Row item={item} data={data} checked={false} onToggle={() => void tick(item)} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Bought items={bought} data={data} onUntick={untick} onClear={() => void clear()} />
-          </>
-        )}
+          {list.archivedAt !== null ? (
+            <p className={styles.note}>
+              This list is archived.{' '}
+              <button
+                type="button"
+                className={styles.linkButton}
+                onClick={() => openSettings('archive')}
+              >
+                Restore it in its settings
+              </button>{' '}
+              to use it again.
+            </p>
+          ) : null}
+          {list.archivedAt === null ? <AddField data={data} change={change} /> : null}
+          {sharing.value === '1' ? <ShareDialog data={data} onClose={sharing.close} /> : null}
+          {settings.value !== null ? (
+            <ListSettingsDialog
+              data={data}
+              section={sectionOfAddress(settings.value)}
+              onSection={(next) => settings.replace(next ?? '')}
+              onClose={settings.close}
+            />
+          ) : null}
+          {open.length === 0 && bought.length === 0 ? (
+            <Empty data={data} change={change} />
+          ) : (
+            <>
+              {open.length === 0 ? (
+                <p className={styles.note}>Everything on {list.name} is ticked.</p>
+              ) : null}
+              {view === 'aisle' ? (
+                <ByAisle groups={groupByAisle(open, categories)} data={data} onTick={tick} />
+              ) : (
+                <ul className={styles.items} aria-label="Items in the order added">
+                  {inOrderAdded(open).map((item) => (
+                    <li key={item.id}>
+                      <Row
+                        item={item}
+                        data={data}
+                        checked={false}
+                        onToggle={() => void tick(item)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Bought items={bought} data={data} onUntick={untick} onClear={() => void clear()} />
+            </>
+          )}
+        </div>
       </div>
     </ItemBeside>
   );
