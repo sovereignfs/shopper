@@ -163,6 +163,11 @@ function Frame({
                     href: '/cards',
                     active: pathname === '/cards' || pathname.startsWith('/cards/'),
                   },
+                  {
+                    icon: <Icon name="ellipsis-vertical" size="md" aria-label="More" />,
+                    label: 'More',
+                    onClick: () => setListsDrawerOpen(true),
+                  },
                 ],
                 launcherLabel: 'Lists',
                 launcherIcon: <Icon name="list-todo" size="md" aria-hidden />,
