@@ -44,6 +44,9 @@ import { shopEntry } from './shop-entry';
 import { useTitle } from './title';
 import { useUndo } from './Undo';
 import { useAdder, useInventoryEntries } from './useAdder';
+import { SwipeableList } from '../ui/SwipeableList';
+import { placesOf } from '../local/places';
+import type { LocalDatabase } from '../local/db';
 
 /**
  * A list, from the device (DESIGN.md §16.5): its name and a menu, the open items **by aisle** (or in the order added), each a row that ticks as a whole,
@@ -54,6 +57,41 @@ import { useAdder, useInventoryEntries } from './useAdder';
  */
 
 const env = (): Env => ({ now: Date.now(), newId: () => crypto.randomUUID() });
+
+/**
+ * Get all lists from the device store, ordered by position.
+ * Returns a flat array of all lists across all households.
+ */
+async function getAllLists(db: LocalDatabase): Promise<string[]> {
+  const places = await placesOf(db);
+  const allLists: string[] = [];
+  for (const place of places) {
+    for (const listInfo of place.lists) {
+      allLists.push(listInfo.list.id);
+    }
+  }
+  return allLists;
+}
+
+/**
+ * Find the next list ID after the current one, cycling to the first if at the end.
+ */
+function getNextListId(currentId: string, allIds: string[]): string | null {
+  const index = allIds.indexOf(currentId);
+  if (index === -1 || allIds.length <= 1) return null;
+  const nextIndex = (index + 1) % allIds.length;
+  return allIds[nextIndex] ?? null;
+}
+
+/**
+ * Find the previous list ID before the current one, cycling to the last if at the start.
+ */
+function getPreviousListId(currentId: string, allIds: string[]): string | null {
+  const index = allIds.indexOf(currentId);
+  if (index === -1 || allIds.length <= 1) return null;
+  const prevIndex = (index - 1 + allIds.length) % allIds.length;
+  return allIds[prevIndex] ?? null;
+}
 
 /** How the list is ordered: the address's `?view=added`, else what this device chose last, else by aisle. A choice is a thing about this screen and is kept here. */
 function useView(): [View, (view: View) => void] {
@@ -110,6 +148,31 @@ function Loaded({ data }: { data: Found }) {
   const router = useRouter();
   const pathname = usePathname();
   const { list, items, categories, me } = data;
+
+  // Handle swipe navigation
+  const [allListIds, setAllListIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (client) {
+      void getAllLists(client.db).then(setAllListIds);
+    }
+  }, [client]);
+
+  const handleSwipe = (direction: 'left' | 'right' | 'none') => {
+    if (direction === 'none' || allListIds.length <= 1) return;
+
+    if (direction === 'right') {
+      const prevId = getPreviousListId(list.id, allListIds);
+      if (prevId) {
+        void router.push(`/l/${prevId}`);
+      }
+    } else if (direction === 'left') {
+      const nextId = getNextListId(list.id, allListIds);
+      if (nextId) {
+        void router.push(`/l/${nextId}`);
+      }
+    }
+  };
+
   /**
    * Opens a section of the list's settings. On the list's own address that is the address's `?settings=`, written with the browser's own history so that it works
    * with no network; from the front address, which draws the last list and would draw none once it is archived, the dialog is opened on the list's own address.
@@ -138,65 +201,72 @@ function Loaded({ data }: { data: Found }) {
 
   return (
     <ItemBeside data={data} change={change}>
-      <div className={styles.page}>
-        <Header
-          name={list.name}
-          appearance={list}
-          id={list.id}
-          householdId={list.householdId}
-          share={() => sharing.open('1')}
-          openSettings={() => openSettings('general')}
-          shop={list.archivedAt === null && open.length > 0}
-          view={view}
-          setView={setView}
-          canClear={bought.length > 0}
-          clear={() => void clear()}
-        />
-        {list.archivedAt !== null ? (
-          <p className={styles.note}>
-            This list is archived.{' '}
-            <button
-              type="button"
-              className={styles.linkButton}
-              onClick={() => openSettings('archive')}
-            >
-              Restore it in its settings
-            </button>{' '}
-            to use it again.
-          </p>
-        ) : null}
-        {list.archivedAt === null ? <AddField data={data} change={change} /> : null}
-        {sharing.value === '1' ? <ShareDialog data={data} onClose={sharing.close} /> : null}
-        {settings.value !== null ? (
-          <ListSettingsDialog
-            data={data}
-            section={sectionOfAddress(settings.value)}
-            onSection={(next) => settings.replace(next ?? '')}
-            onClose={settings.close}
+      <SwipeableList onSwipe={handleSwipe}>
+        <div className={styles.page}>
+          <Header
+            name={list.name}
+            appearance={list}
+            id={list.id}
+            householdId={list.householdId}
+            share={() => sharing.open('1')}
+            openSettings={() => openSettings('general')}
+            shop={list.archivedAt === null && open.length > 0}
+            view={view}
+            setView={setView}
+            canClear={bought.length > 0}
+            clear={() => void clear()}
           />
-        ) : null}
-        {open.length === 0 && bought.length === 0 ? (
-          <Empty data={data} change={change} />
-        ) : (
-          <>
-            {open.length === 0 ? (
-              <p className={styles.note}>Everything on {list.name} is ticked.</p>
-            ) : null}
-            {view === 'aisle' ? (
-              <ByAisle groups={groupByAisle(open, categories)} data={data} onTick={tick} />
-            ) : (
-              <ul className={styles.items} aria-label="Items in the order added">
-                {inOrderAdded(open).map((item) => (
-                  <li key={item.id}>
-                    <Row item={item} data={data} checked={false} onToggle={() => void tick(item)} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Bought items={bought} data={data} onUntick={untick} onClear={() => void clear()} />
-          </>
-        )}
-      </div>
+          {list.archivedAt !== null ? (
+            <p className={styles.note}>
+              This list is archived.{' '}
+              <button
+                type="button"
+                className={styles.linkButton}
+                onClick={() => openSettings('archive')}
+              >
+                Restore it in its settings
+              </button>{' '}
+              to use it again.
+            </p>
+          ) : null}
+          {list.archivedAt === null ? <AddField data={data} change={change} /> : null}
+          {sharing.value === '1' ? <ShareDialog data={data} onClose={sharing.close} /> : null}
+          {settings.value !== null ? (
+            <ListSettingsDialog
+              data={data}
+              section={sectionOfAddress(settings.value)}
+              onSection={(next) => settings.replace(next ?? '')}
+              onClose={settings.close}
+            />
+          ) : null}
+          {open.length === 0 && bought.length === 0 ? (
+            <Empty data={data} change={change} />
+          ) : (
+            <>
+              {open.length === 0 ? (
+                <p className={styles.note}>Everything on {list.name} is ticked.</p>
+              ) : null}
+              {view === 'aisle' ? (
+                <ByAisle groups={groupByAisle(open, categories)} data={data} onTick={tick} />
+              ) : (
+                <ul className={styles.items} aria-label="Items in the order added">
+                  {inOrderAdded(open).map((item) => (
+                    <li key={item.id}>
+                      <Row
+                        item={item}
+                        data={data}
+                        checked={false}
+                        onToggle={() => void tick(item)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Bought items={bought} data={data} onUntick={untick} onClear={() => void clear()} />
+            </>
+          )}
+        </div>
+      </SwipeableList>
     </ItemBeside>
   );
 }

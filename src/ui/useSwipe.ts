@@ -4,10 +4,10 @@ import { useCallback, useState } from 'react';
 
 /**
  * A hook that detects horizontal swipe gestures on a touch device.
- * 
+ *
  * **DESIGN.md §16.11**: on mobile, navigation should be efficient. This hook provides
  * swipe detection for navigating between lists, similar to Tusk's workspace swiping.
- * 
+ *
  * The hook returns the horizontal drag distance, allowing for visual feedback during
  * the swipe (like a carousel).
  */
@@ -28,7 +28,7 @@ export function useSwipe(onSwipeEnd?: (direction: 'left' | 'right' | 'none') => 
   const onTouchMove = useCallback(
     (event: React.TouchEvent) => {
       if (dragStart === null) return;
-      
+
       const touch = event.touches[0];
       if (touch) {
         const currentX = touch.clientX;
@@ -36,19 +36,19 @@ export function useSwipe(onSwipeEnd?: (direction: 'left' | 'right' | 'none') => 
         setCurrentX(deltaX);
       }
     },
-    [dragStart]
+    [dragStart],
   );
 
   const onTouchEnd = useCallback(
     (event: React.TouchEvent) => {
       if (dragStart === null) return;
-      
+
       const touch = event.changedTouches[0];
       if (touch) {
         const endX = touch.clientX;
         const deltaX = endX - dragStart;
         const threshold = 50; // Minimum swipe distance in pixels
-        
+
         setIsDragging(false);
         setDragStart(null);
         setCurrentX(0);
@@ -61,7 +61,7 @@ export function useSwipe(onSwipeEnd?: (direction: 'left' | 'right' | 'none') => 
         }
       }
     },
-    [dragStart, onSwipeEnd]
+    [dragStart, onSwipeEnd],
   );
 
   return {
