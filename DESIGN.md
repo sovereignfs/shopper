@@ -1284,7 +1284,7 @@ their own first list.
   list shows as the design system's `AvatarStack` (16.3, in `@sovereignfs/ui` 0.107.0), on a list of more than one person.
 - **A brand-new account** opens Home, whose Continue is its _Groceries_, with one line: "Add what you need. To shop with others, press Share." **A
   person who arrived by an invitation** lands on that list, not on Home.
-- **On a phone** Home is the footer's left icon (§16.11), and it links to Inventory.
+- **On a phone** Home is the footer's first icon, with Inventory beside it (§16.11); Home links to Inventory too.
 
 ### 16.5 A list
 
@@ -1397,11 +1397,12 @@ against what this design asks of it in the task that first uses it, and a gap go
 
 **One responsive tree:** the same routes and decisions at every width, only rendering forked (the guide's rule).
 
-- **`MobileFooter`** (RFC 0005): the left icon opens **Home** (§16.4, which links to Inventory); the middle button opens **the lists drawer**, every
-  list, own then shared, with its icon, colour and open count, and _New list_; the right icon opens **Loyalty cards** (§16.14). The header's menu
-  button opens the same drawer. **There is no app launcher on a phone** for now. Settings and Notifications are in the avatar's menu, as on a desktop;
-  the bell stays in the header. **Add** is a floating button above the footer on a list, opening the add field (phase 2; until then the add field
-  sits at the top of a list).
+- **`MobileFooter`** (RFC 0005): **Home** (§16.4) and **Inventory** (§16.8) on the left, **Loyalty cards** (§16.14) and **Settings** (§17) on the
+  right, as many on one side as on the other. The middle button opens **the lists drawer**, a grid of tiles: every list, own then shared, with its
+  icon, colour and open count, under a shared one whose it is, and _New list_ last; choosing one closes it. The header's menu button opens the
+  sidebar's blocks in the frame's own drawer (§16.2), which is where a phone has the archived lists. **There is no app launcher on a phone** for now.
+  Settings is in the avatar's menu too, with Notifications, as on a desktop; the bell stays in the header. **Add** is a floating button above the
+  footer on a list, opening the add field (phase 2; until then the add field sits at the top of a list).
 - A list is full-width; its name keeps to one line, and an item's quantity and note sit under its name. Shopping mode hides the footer.
 - **Installable as a PWA,** with the suite's worker, `@sovereignfs/pwa`'s (17.2): it keeps the shell by allow-list and the one shell page, which holds
   nothing of a person; with no network, every address is answered with the kept shell, which reads the device's store and shows a signed-in screen (a

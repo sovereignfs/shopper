@@ -1,58 +1,73 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { EmptyState, Icon, type IconName } from '@sovereignfs/ui';
-import { useLocalQuery } from '../local/react';
-import { placesOf } from '../local/places';
-import { listIconOf } from '../lists/appearance';
+import { EmptyState, Icon } from '@sovereignfs/ui';
+import type { Place } from '../local/places';
+import { ListGlyph } from '../screens/ListGlyph';
 import styles from './ListDrawer.module.css';
 
 /**
- * The phone's drawer for lists (DESIGN.md §16.2): shown when the footer's Lists button is tapped on mobile.
- * Displays lists in a grid style with icons, not the sidebar's list style.
+ * **The lists drawer of the phone's footer** (DESIGN.md §16.11): every list, the person's own then those shared with them, as a grid of tiles, each with its
+ * icon in its colour, how many items are open on it and, under a shared one, whose it is; and _New list_ last. Choosing anything closes it. The header's menu
+ * button opens the sidebar's drawer instead, which also has the archived lists. It is given the places and reads nothing, so that it is drawn too where
+ * the device has no working copy yet.
  */
-export function ListDrawer() {
-  const pathname = usePathname();
-  const places = useLocalQuery(placesOf).data ?? [];
+export function ListDrawer({
+  places,
+  pathname,
+  onPick,
+  onNew,
+}: {
+  places: readonly Place[];
+  /** The page shown, whose tile is marked current. */
+  pathname: string;
+  /** A list was chosen, even the one shown: closes the drawer. */
+  onPick: () => void;
+  /** _New list_, given the person's own place, where it goes. */
+  onNew: (place: Place) => void;
+}) {
+  const own = places.find((place) => place.household.own);
+  const lists = places.flatMap((place) => place.lists);
 
-  // Get all lists from all places
-  const allLists = places.flatMap((place) => place.lists);
+  if (!own && lists.length === 0)
+    return (
+      <EmptyState
+        icon="list-todo"
+        heading="No lists yet"
+        description="Lists you make or join appear here."
+      />
+    );
 
   return (
-    <div className={styles.drawer}>
-      {allLists.length === 0 ? (
-        <div className={styles.emptyState}>
-          <EmptyState
-            icon="list-todo"
-            heading="No lists yet"
-            description="Lists you join or create will appear here."
-          />
-        </div>
-      ) : (
-        <div className={styles.grid}>
-          {allLists.map(({ list, open, by, synced }) => {
-            // Use listIconOf to get a valid IconName, defaulting to list-todo if invalid
-            const icon: IconName = listIconOf(list.icon);
-            return (
-              <Link
-                key={list.id}
-                href={`/l/${list.id}`}
-                className={styles.item}
-                aria-current={pathname === `/l/${list.id}` ? 'page' : undefined}
-              >
-                <div className={styles.iconWrapper}>
-                  <Icon name={icon} className={styles.icon} aria-hidden />
-                  {open > 0 && <span className={styles.badge}>{open}</span>}
-                </div>
-                <span className={styles.name}>{list.name}</span>
-                {by && <span className={styles.by}>{by}</span>}
-                {!synced && <span className={styles.synced}>Not synced yet</span>}
-              </Link>
-            );
-          })}
-        </div>
-      )}
-    </div>
+    <ul className={styles.grid}>
+      {lists.map(({ list, open, by, synced }) => (
+        <li key={list.id}>
+          <Link
+            href={`/l/${list.id}`}
+            className={styles.tile}
+            aria-current={pathname === `/l/${list.id}` ? 'page' : undefined}
+            onClick={onPick}
+          >
+            <span className={styles.mark}>
+              <ListGlyph list={list} size="lg" />
+              {open > 0 ? <span className={styles.badge}>{open}</span> : null}
+            </span>
+            <span className={styles.name}>{list.name}</span>
+            {by ? <span className={styles.note}>{by}</span> : null}
+            {synced ? null : <span className={styles.note}>Not synced yet</span>}
+          </Link>
+        </li>
+      ))}
+      {own ? (
+        <li>
+          <button type="button" className={styles.tile} onClick={() => onNew(own)}>
+            <span className={styles.mark}>
+              <Icon name="plus" size="lg" aria-hidden />
+            </span>
+            <span className={styles.name}>New list</span>
+          </button>
+        </li>
+      ) : null}
+    </ul>
   );
 }
