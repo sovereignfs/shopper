@@ -28,7 +28,7 @@ import { UndoProvider } from './Undo';
  * composition the server's layout makes, and **chooses the screen from the address**, since the page it came in is not the page of the address: the front
  * address and `/home` are Home, `/l/<id>` that list (its settings are a dialog over it, `?settings=`), `/l/<id>/settings` an old address that goes there, `/shop?l=<id>` shopping mode, and `/inventory` the person's Inventory, `/cards` their loyalty cards and `/cards/<id>` one of them. The screens read the
  * device's store and write through `commit`, so they need none of the server. Any other address says it needs a connection (`answersOffline`).
- * 
+ *
  * **Identity persistence** (task 0003): The shell reads identity from localStorage first (for performance). If that's empty, it falls back to IndexedDB,
  * which now stores identity alongside the working copy data. This ensures that even if localStorage is cleared (e.g., Safari private browsing, browser
  * settings), the identity remains in IndexedDB and can be restored.
