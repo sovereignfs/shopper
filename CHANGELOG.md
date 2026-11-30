@@ -18,6 +18,13 @@ titled `Release vX.Y.Z` is refused without it (RELEASING.md).
 - **_Lists_ in the phone's footer opens your lists as a grid,** each with its icon in its colour and how many items are open on it, and _New list_
   after the last. Archived lists are in the menu that the header's button opens.
 
+### Fixed
+
+- **Opening Shopper keeps you signed in.** A sign-in lasts a week from when it was last renewed, and using Shopper is meant to renew it. Opening the
+  app renewed it on the server and not in the browser, so an app that loads afresh when it is opened, as one installed on a phone often does, was
+  signed out a week after signing in; with a connection, the front page then stood where your lists had been. Both are renewed now, with Shopper's own
+  accounts and through Sovereign. A sign-in within a day of running out when the server is updated may still end once.
+
 ## [0.8.8] - 2026-11-26
 
 ### Security

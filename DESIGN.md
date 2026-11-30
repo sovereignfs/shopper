@@ -1124,6 +1124,10 @@ preset in a store of its own (`shopper_auth`), its tables the package's. **An in
   cannot sign in while it is in suite mode; giving them a way across to core is a candidate (15.5), not designed.
 - A session that came from core is checked against it every hour, and signing out of one goes through core's sign-out, which decides what else it
   ends.
+- **A session lasts a week from when it was last renewed, and using Shopper renews it,** once a day at most, in the store and in the browser's cookie
+  together: by a request that can answer with the cookie, the first of which is the sync every signed-in page begins with. **A page's render reads the
+  session and renews nothing** (`src/auth/session.ts`), since it cannot send the cookie: renewed there, the store alone moved on, and an installed app,
+  which loads afresh when it is opened, was signed out a week after signing in.
 - **Making an account makes its person and its own group, with a first list** (§6.1, §7.1), or, through an invitation, also joins that list.
 - **There is no linking** of a core account and a local one: an instance has one kind (task 2.9 is superseded). Name, email and picture from core are
   read from the session at each sign-in, and shown read only (§17).
