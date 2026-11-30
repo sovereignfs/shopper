@@ -1299,6 +1299,9 @@ their own first list.
   (§16.7): opening a panel changes nothing, so a stray tap while scrolling costs nothing. The edit icon (`square-pen`, 16.18) stays on the row, as the
   visible sign and for a keyboard and a screen reader; there is no long press. Shopping mode keeps the whole row as the tick's target (§11.1).
   Dragging reorders within a category.
+- **On a touch screen a swipe goes to the list beside this one,** left to the next and right to the previous in the drawer's order (§16.11), round at
+  both ends; archived lists are not among them. The page still scrolls up and down: a drag that sets off up or down is a scroll, and one that starts on
+  a control (a tick box, a drag handle, the add field) or in a dialog is that one's. Nothing needs the swipe: the drawer reaches every list.
 - **Bought (n)**, collapsed under the open items, each with who ticked it; _Clear bought_ beside it.
 - **Empty:** "Nothing on Groceries. Add something above, or pick from Often bought," with the often-bought products as chips.
 - **The list's settings** open as the settings dialog (§17) over the list, at `?settings=general`, from the menu: **General** (name, icon and colour,

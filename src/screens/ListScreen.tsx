@@ -22,6 +22,7 @@ import { isGroceryIcon } from '../catalog/icons';
 import { suggest } from '../catalog/suggest';
 import { readView, type View, writeView } from '../lists/view-preference';
 import { type ListData, listViewOf, rememberList } from '../local/listview';
+import { placesOf } from '../local/places';
 import { useLocal, useLocalQuery } from '../local/react';
 import {
   type Group,
@@ -38,15 +39,13 @@ import styles from './ListScreen.module.css';
 import { AddField } from './AddField';
 import { ItemBeside, useItemParam, useQueryParam } from './ItemEditor';
 import { ListGlyph } from './ListGlyph';
+import { listBeside, useListSwipe } from './list-swipe';
 import { ListSettingsDialog, sectionOfAddress } from './ListSettingsDialog';
 import { ShareDialog } from './ShareDialog';
 import { shopEntry } from './shop-entry';
 import { useTitle } from './title';
 import { useUndo } from './Undo';
 import { useAdder, useInventoryEntries } from './useAdder';
-import { SwipeableList } from '../ui/SwipeableList';
-import { placesOf } from '../local/places';
-import type { LocalDatabase } from '../local/db';
 
 /**
  * A list, from the device (DESIGN.md §16.5): its name and a menu, the open items **by aisle** (or in the order added), each a row that ticks as a whole,
@@ -57,41 +56,6 @@ import type { LocalDatabase } from '../local/db';
  */
 
 const env = (): Env => ({ now: Date.now(), newId: () => crypto.randomUUID() });
-
-/**
- * Get all lists from the device store, ordered by position.
- * Returns a flat array of all lists across all households.
- */
-async function getAllLists(db: LocalDatabase): Promise<string[]> {
-  const places = await placesOf(db);
-  const allLists: string[] = [];
-  for (const place of places) {
-    for (const listInfo of place.lists) {
-      allLists.push(listInfo.list.id);
-    }
-  }
-  return allLists;
-}
-
-/**
- * Find the next list ID after the current one, cycling to the first if at the end.
- */
-function getNextListId(currentId: string, allIds: string[]): string | null {
-  const index = allIds.indexOf(currentId);
-  if (index === -1 || allIds.length <= 1) return null;
-  const nextIndex = (index + 1) % allIds.length;
-  return allIds[nextIndex] ?? null;
-}
-
-/**
- * Find the previous list ID before the current one, cycling to the last if at the start.
- */
-function getPreviousListId(currentId: string, allIds: string[]): string | null {
-  const index = allIds.indexOf(currentId);
-  if (index === -1 || allIds.length <= 1) return null;
-  const prevIndex = (index - 1 + allIds.length) % allIds.length;
-  return allIds[prevIndex] ?? null;
-}
 
 /** How the list is ordered: the address's `?view=added`, else what this device chose last, else by aisle. A choice is a thing about this screen and is kept here. */
 function useView(): [View, (view: View) => void] {
@@ -148,31 +112,15 @@ function Loaded({ data }: { data: Found }) {
   const router = useRouter();
   const pathname = usePathname();
   const { list, items, categories, me } = data;
-
-  // Handle swipe navigation
-  const [allListIds, setAllListIds] = useState<string[]>([]);
-  useEffect(() => {
-    if (client) {
-      void getAllLists(client.db).then(setAllListIds);
-    }
-  }, [client]);
-
-  const handleSwipe = (direction: 'left' | 'right' | 'none') => {
-    if (direction === 'none' || allListIds.length <= 1) return;
-
-    if (direction === 'right') {
-      const prevId = getPreviousListId(list.id, allListIds);
-      if (prevId) {
-        void router.push(`/l/${prevId}`);
-      }
-    } else if (direction === 'left') {
-      const nextId = getNextListId(list.id, allListIds);
-      if (nextId) {
-        void router.push(`/l/${nextId}`);
-      }
-    }
-  };
-
+  // A swipe goes to the list beside this one in the drawer's order, read from the device when it is made.
+  const swipe = useListSwipe((direction) => {
+    if (!client) return;
+    void placesOf(client.db).then((places) => {
+      const ids = places.flatMap((place) => place.lists.map((each) => each.list.id));
+      const next = listBeside(ids, list.id, direction);
+      if (next) router.push(`/l/${next}`);
+    });
+  });
   /**
    * Opens a section of the list's settings. On the list's own address that is the address's `?settings=`, written with the browser's own history so that it works
    * with no network; from the front address, which draws the last list and would draw none once it is archived, the dialog is opened on the list's own address.
@@ -201,8 +149,8 @@ function Loaded({ data }: { data: Found }) {
 
   return (
     <ItemBeside data={data} change={change}>
-      <SwipeableList onSwipe={handleSwipe}>
-        <div className={styles.page}>
+      <div className={styles.swipe} {...swipe.handlers}>
+        <div className={styles.page} ref={swipe.ref}>
           <Header
             name={list.name}
             appearance={list}
@@ -266,7 +214,7 @@ function Loaded({ data }: { data: Found }) {
             </>
           )}
         </div>
-      </SwipeableList>
+      </div>
     </ItemBeside>
   );
 }
