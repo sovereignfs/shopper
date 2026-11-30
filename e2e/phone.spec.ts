@@ -98,6 +98,27 @@ test.describe('on a phone', () => {
     await expect(grid).toHaveCount(0);
   });
 
+  test('nothing under a finger on a list forbids scrolling it up and down', async ({
+    page,
+    baseURL,
+  }) => {
+    await signUp(page);
+    await seedItems(page, [{ name: 'Milk', category: 'dairy-eggs' }], baseURL ?? '');
+    const row = page.getByText('Milk', { exact: true });
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    // A finger on a row may scroll only if every element from it to the top of the page allows it, whatever the swipe between lists asks for (§16.5).
+    const forbidding = await row.evaluate((start) => {
+      const found: string[] = [];
+      for (let node: Element | null = start; node; node = node.parentElement) {
+        const action = getComputedStyle(node).touchAction || 'auto';
+        if (action !== 'auto' && action !== 'manipulation' && !action.includes('pan-y'))
+          found.push(`${node.tagName} ${node.className}: ${action}`);
+      }
+      return found;
+    });
+    expect(forbidding).toEqual([]);
+  });
+
   test('a list is used end to end: add, tick, open the item by a tap and by the pencil, with nothing sideways', async ({
     page,
     baseURL,

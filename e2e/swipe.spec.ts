@@ -62,7 +62,34 @@ async function newAccount(page: Page): Promise<string> {
   return address(page);
 }
 
+/**
+ * Whether this build of the browser scrolls for a finger sent through its protocol at all, found on a page of the test's own: CI's headless Chromium did not
+ * for the protocol's scroll gesture, and a build that cannot be made to scroll says nothing about Shopper. `phone.spec.ts` checks in every browser that
+ * nothing on a list forbids the scroll.
+ */
+async function scrollsByTouch(page: Page): Promise<boolean> {
+  const probe = await page.context().newPage();
+  await probe.setContent(
+    '<meta name="viewport" content="width=device-width"><div style="height:100vh;overflow:auto"><div style="height:3000px"></div></div>',
+  );
+  await drag(probe, [180, 600], [180, 250]);
+  const moved = await probe
+    .waitForFunction(() => (document.querySelector('div')?.scrollTop ?? 0) > 100, undefined, {
+      timeout: 3_000,
+    })
+    .then(
+      () => true,
+      () => false,
+    );
+  await probe.close();
+  return moved;
+}
+
 test('a long list scrolls under a finger', async ({ page, baseURL }) => {
+  test.skip(
+    !(await scrollsByTouch(page)),
+    'this browser build does not scroll for a finger sent through the protocol',
+  );
   await newAccount(page);
   await seedItems(
     page,
@@ -72,14 +99,7 @@ test('a long list scrolls under a finger', async ({ page, baseURL }) => {
   await expect(page.getByRole('checkbox', { name: /Thing 30$/ })).toBeAttached({ timeout: 20_000 });
   const marker = page.getByRole('checkbox', { name: /Thing 5$/ });
   const before = (await marker.boundingBox())?.y ?? 0;
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.synthesizeScrollGesture', {
-    x: 180,
-    y: 600,
-    yDistance: -350,
-    gestureSourceType: 'touch',
-    speed: 800,
-  });
+  await drag(page, [180, 600], [180, 250]);
   await expect.poll(async () => (await marker.boundingBox())?.y).toBeLessThan(before - 100);
 });
 
