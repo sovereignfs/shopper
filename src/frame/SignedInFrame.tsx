@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import {
   AppFrame,
+  Drawer,
   type AppSidebarItem,
   type AppSidebarAction,
   type AppSidebarLinkProps,
@@ -19,6 +20,7 @@ import { migrateSidebar } from './migrate';
 import { NewListDialog } from './NewListDialog';
 import { addressOf, pageKind } from './page-kind';
 import { Wordmark } from './Wordmark';
+import { ListDrawer } from './ListDrawer';
 
 /**
  * **The frame of every signed-in page** (RFC 0005, DESIGN.md §16.2, §16.11): `@sovereignfs/ui`'s `AppFrame`, which draws the header, the sidebar, the content and, on a phone,
@@ -115,6 +117,10 @@ function Frame({
     archived: archived && away > 0,
     onNew: setNaming,
   });
+
+  // Lists drawer state
+  const [listsDrawerOpen, setListsDrawerOpen] = useState(false);
+
   return (
     <>
       <AppFrame
@@ -134,13 +140,20 @@ function Frame({
           ? {}
           : {
               footer: {
-                // Home, the lists' drawer in the middle, and the loyalty cards (RFC 0007): the footer needs one on each side. Settings is the avatar's menu.
+                // Home, Inventory, the lists' drawer in the middle, and the loyalty cards (RFC 0007).
+                // On mobile: home, inventory, lists drawer, loyalty cards.
                 leftIcons: [
                   {
                     icon: <Icon name="house" size="md" aria-hidden />,
                     label: 'Home',
                     href: '/',
                     active: pathname === '/',
+                  },
+                  {
+                    icon: <Icon name="package" size="md" aria-hidden />,
+                    label: 'Inventory',
+                    href: '/inventory',
+                    active: pathname === '/inventory',
                   },
                 ],
                 rightIcons: [
@@ -153,12 +166,20 @@ function Frame({
                 ],
                 launcherLabel: 'Lists',
                 launcherIcon: <Icon name="list-todo" size="md" aria-hidden />,
+                // The launcher button is shown as the centered icon in the footer on mobile.
+                // It opens the lists drawer which is rendered separately.
+                onOpenApps: () => setListsDrawerOpen(true),
               },
             })}
       >
         {children}
       </AppFrame>
       {naming ? <NewListDialog place={naming} onClose={() => setNaming(null)} /> : null}
+
+      {/* Mobile lists drawer: shows all lists in a grid style */}
+      <Drawer open={listsDrawerOpen} onClose={() => setListsDrawerOpen(false)} aria-label="Lists">
+        <ListDrawer />
+      </Drawer>
     </>
   );
 }
