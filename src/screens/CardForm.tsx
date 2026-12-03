@@ -70,12 +70,24 @@ export function CardForm({
   // Whether the group has moved to device encryption, which a card needs (known once the device has heard the group's keys).
   const [ready, setReady] = useState<boolean | null>(card ? true : null);
   const form = useRef<HTMLFormElement>(null);
+  // The group moves to device encryption while this is open (the device makes the move once its key
+  // and its working copy are both there), so the form asks again every second until it has, and the
+  // sentence about trying again in a moment comes true without a close and reopen.
   useEffect(() => {
     if (card) return;
     let current = true;
-    void keysOf(household).then((keys) => current && setReady(keys.encrypted));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = (): void => {
+      void keysOf(household).then((keys) => {
+        if (!current) return;
+        setReady(keys.encrypted);
+        if (!keys.encrypted) timer = setTimeout(check, 1000);
+      });
+    };
+    check();
     return () => {
       current = false;
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, [card, household, keysOf]);
 
