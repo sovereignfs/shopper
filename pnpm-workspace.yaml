@@ -23,7 +23,7 @@ minimumReleaseAgeExclude:
   - '@sovereignfs/auth@0.7.0'
   - '@sovereignfs/config@0.1.0'
   - '@sovereignfs/sdk@2.12.1'
-  - '@sovereignfs/create@0.27.1'
+  - '@sovereignfs/create@0.30.0'
   - '@sovereignfs/manifest@0.4.0'
   - '@sovereignfs/pwa@0.3.0'
   - '@sovereignfs/push@0.2.0'

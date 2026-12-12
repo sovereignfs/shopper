@@ -240,3 +240,72 @@ test('on a phone the cards keep to the width, the footer has the cards, and a ca
     true,
   );
 });
+
+test.describe('a new account, before its move to device encryption', () => {
+  // The test holds the move's request back with `page.route`, which in WebKit never sees a request from a page
+  // a service worker controls: the move finished at once there, and the form was rightly enabled.
+  test.use({ serviceWorkers: 'block' });
+
+  test('the card form waits for the group to move even when the key opens while the working copy is still opening, and enables itself as the move completes', async ({
+    page,
+  }) => {
+    test.slow();
+    // The move to device encryption needs both the open key and the opened working copy. Delay the
+    // working copy's open (only the account's own database, never the SDK's vault store) so the key
+    // is certainly open first — the race that once left the group plain for ever and the form
+    // disabled for good. And delay the move's answer, so the form is certainly open before it ends.
+    await page.addInitScript(() => {
+      const realOpen = IDBFactory.prototype.open;
+      IDBFactory.prototype.open = function (name, version) {
+        const request = realOpen.call(this, name as string, version);
+        if (!String(name).startsWith('shopper-')) return request;
+        const add = request.addEventListener.bind(request) as (type: string) => void;
+        let delayed = false;
+        request.addEventListener = ((
+          type: string,
+          listener: EventListenerOrEventListenerObject | null,
+          options?: AddEventListenerOptions | boolean,
+        ) => {
+          if (!delayed && type === 'success' && typeof listener === 'function') {
+            delayed = true;
+            const wrapped = (event: Event) => setTimeout(() => listener(event), 5000);
+            (add as (t: string, l: EventListener, o?: AddEventListenerOptions | boolean) => void)(
+              type,
+              wrapped,
+              options,
+            );
+            return;
+          }
+          (add as (t: string, l: typeof listener, o?: AddEventListenerOptions | boolean) => void)(
+            type,
+            listener,
+            options,
+          );
+        }) as typeof request.addEventListener;
+        return request;
+      };
+    });
+    await page.route('**/api/keys/move*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+      await route.fallback();
+    });
+    await signUp(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Groceries' })).toBeVisible();
+    await sidebar(page).getByRole('link', { name: 'Loyalty cards' }).click();
+    await expect(heading(page)).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Add card' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a card' });
+    await dialog.getByLabel('Shop or brand').fill('Tesco');
+    await dialog.getByLabel('Number', { exact: true }).fill('590123412345');
+    await dialog.getByLabel('Kind of code').selectOption({ label: 'EAN-13' });
+    const submit = dialog.getByRole('button', { name: 'Add the card' });
+    // Until the move lands the form says so and holds the button, but the person types on.
+    await expect(submit).toBeDisabled();
+    // The waiting sentence is an info alert, which @sovereignfs/ui gives the `status` role (only an error one is `alert`).
+    await expect(dialog.getByRole('status')).toContainText('encrypted on this device');
+    // When the move completes the form notices by itself: no close, no reload. Then it adds.
+    await expect(submit).toBeEnabled({ timeout: 30_000 });
+    await submit.click();
+    await expect(page.getByRole('link', { name: /Tesco/ })).toBeVisible();
+  });
+});

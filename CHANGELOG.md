@@ -6,6 +6,14 @@ All notable changes to Shopper are recorded here. The format follows [Keep a Cha
 Each version's section is also its GitHub release notes. It is written in the change that sets the version, dated that day, and a promotion
 titled `Release vX.Y.Z` is refused without it (RELEASING.md).
 
+## [0.9.1] - 2026-12-12
+
+### Fixed
+
+- **_Add the card_ no longer stays greyed out on a new account,** however much was typed. When your lists unlocked before Shopper had finished
+  opening on the device, as usually happens just after signing up, the device never set up the encryption a loyalty card needs. It is now set up
+  whichever of the two finishes first, and a card form that is already open notices when it is done.
+
 ## [0.9.0] - 2026-11-30
 
 ### Added

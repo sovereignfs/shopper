@@ -81,10 +81,22 @@ export function LocalProvider({ accountId, children }: { accountId: string; chil
   appKeyRef.current = keys.current.state === 'open' ? keys.current.key : undefined;
   const memoryRef = useRef<EncryptionMemory | null>(null);
   const moverRef = useRef<{ mover: Mover; db: LocalDatabase } | null>(null);
+  // The move needs **both** the open key and the opened working copy, which arrive on their own
+  // time: whichever arrives second runs it (RFC 0001). It must never depend on which happened to
+  // open first, since a group the device never moves stays plain for ever, and features that exist
+  // only in a moved group (cards, RFC 0007) would never open.
+  const runMove = useCallback(() => {
+    const held = moverRef.current;
+    const key = appKeyRef.current;
+    if (!held || !key) return;
+    void (async () => {
+      const households = (await householdsOf(held.db)).map((each) => each.id);
+      if (await held.mover.run(households, key)) syncNow.current();
+    })();
+  }, []);
   // Unlocked, sync at once (what the device held back goes now), and move each household that can move (RFC 0001), then sync it encrypted.
   useEffect(() => {
     if (keys.current.state !== 'open') return;
-    const key = keys.current.key;
     syncNow.current();
     // Copies of lists' keys from a link that the server has not taken yet (RFC 0004): sent again now.
     void keepPending(storage(), async (entry) => {
@@ -106,13 +118,8 @@ export function LocalProvider({ accountId, children }: { accountId: string; chil
       });
       return answer.ok;
     });
-    void (async () => {
-      const held = moverRef.current;
-      if (!held) return;
-      const households = (await householdsOf(held.db)).map((each) => each.id);
-      if (await held.mover.run(households, key)) syncNow.current();
-    })();
-  }, [keys.current]);
+    runMove();
+  }, [keys.current, runMove]);
 
   useEffect(() => {
     let stopped = false;
@@ -140,6 +147,8 @@ export function LocalProvider({ accountId, children }: { accountId: string; chil
       const memory = new EncryptionMemory(storage(), `shopper.encrypted.${accountId}`);
       memoryRef.current = memory;
       moverRef.current = { mover: new Mover(memory), db };
+      // The key may have opened while the working copy was still opening; the second arrival runs the move.
+      runMove();
       const made = new SyncClient({
         db,
         transport: encryptingTransport(
