@@ -79,8 +79,8 @@ importers:
         specifier: 1.64.1
         version: 1.64.1
       '@sovereignfs/create':
-        specifier: 0.27.1
-        version: 0.27.1
+        specifier: 0.30.0
+        version: 0.30.0
       '@sovereignfs/manifest':
         specifier: 0.4.0
         version: 0.4.0
@@ -1284,8 +1284,8 @@ packages:
     resolution: {integrity: sha512-PEZ+pW9sMUzlmZu0K0VsUarXLhUsLnBD5TXkCrQ2gNZ52t95ddYlSB3qzZ4Moys2bDKx0a3NoSg4dYAk2ryMdg==}
     engines: {node: '>=22.3'}
 
-  '@sovereignfs/create@0.27.1':
-    resolution: {integrity: sha512-6fN1SOK4qhAd9G9PDuu42lu8hXNZFXzVqwYjM01KyBvkCvvQLUDvuTXj3oeWDRzkS82gAV+xv5WRZUHsU/jz5w==}
+  '@sovereignfs/create@0.30.0':
+    resolution: {integrity: sha512-jmiKQaV2aaTILoCZC5o7Un82XxUs8J8b7Sz52FN3igs11MYog9K+YTHYak8Ozg7qPqvilt8KXnXGC8YbwcGMPQ==}
     engines: {node: '>=24.15'}
     hasBin: true
 
@@ -3738,7 +3738,7 @@ snapshots:
 
   '@sovereignfs/config@0.1.0': {}
 
-  '@sovereignfs/create@0.27.1': {}
+  '@sovereignfs/create@0.30.0': {}
 
   '@sovereignfs/export@0.4.0':
     dependencies:
