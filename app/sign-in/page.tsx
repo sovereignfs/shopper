@@ -9,6 +9,7 @@ import { passwordsMoving } from '@sovereignfs/auth/server';
 import { getAuthStore } from '@/src/db/boot';
 import { getVaultId } from '@/src/keys/server/vault';
 import { SuitePage } from '@/src/auth/suite-page';
+import { ForgetSignIn } from '@/src/screens/ForgetSignIn';
 
 // Decided per request from the settings and the visitor's cookies. Left to Next it would be prerendered at build time, with no settings, as the
 // "off" 404 it would then keep.
@@ -34,6 +35,7 @@ export default async function SignInPage({
   if (await getSession()) redirect(next ?? '/');
   return (
     <AuthShell title="Sign in to Shopper">
+      <ForgetSignIn />
       <SignInForm
         local={{
           canSignUp: await signUpAvailable(),

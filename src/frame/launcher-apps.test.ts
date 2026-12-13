@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { appsKey, readApps, rememberApps, tilesOf } from './launcher-apps';
+import {
+  ASK_AGAIN_MS,
+  appsKey,
+  askedKey,
+  asksAtLoad,
+  readApps,
+  rememberApps,
+  rememberAsked,
+  tilesOf,
+} from './launcher-apps';
 
 const CORE = 'https://sovereign.example.com';
 const tile = (over: Record<string, unknown> = {}) => ({
@@ -121,5 +130,36 @@ describe('what the device keeps of them', () => {
     };
     expect(readApps(refusing, 'ada', CORE)).toBeUndefined();
     expect(() => rememberApps(refusing, 'ada', [])).not.toThrow();
+  });
+});
+
+describe('when a page asks for the apps as it opens', () => {
+  const NOW = 1_800_000_000_000;
+
+  it('asks on a device that has never been answered', () => {
+    expect(asksAtLoad(storage(), 'ada', CORE, NOW)).toBe(true);
+  });
+
+  it('asks nothing where there is a list to open the launcher on, however old', () => {
+    const kept = storage();
+    rememberApps(kept, 'ada', tilesOf([tile()], CORE));
+    rememberAsked(kept, 'ada', NOW - 30 * ASK_AGAIN_MS);
+    expect(asksAtLoad(kept, 'ada', CORE, NOW)).toBe(false);
+  });
+
+  it('with none to draw, asks once a day, there being no launcher to ask from', () => {
+    const none = storage({ [appsKey('ada')]: '[]' });
+    rememberAsked(none, 'ada', NOW);
+    expect(asksAtLoad(none, 'ada', CORE, NOW + ASK_AGAIN_MS - 1)).toBe(false);
+    expect(asksAtLoad(none, 'ada', CORE, NOW + ASK_AGAIN_MS)).toBe(true);
+    // Another account's answer says nothing of this one.
+    expect(asksAtLoad(none, 'grace', CORE, NOW)).toBe(true);
+  });
+
+  it('asks again when the clock has gone back or the note is not a time', () => {
+    expect(asksAtLoad(storage({ [askedKey('ada')]: String(NOW) }), 'ada', CORE, NOW - 1)).toBe(
+      true,
+    );
+    expect(asksAtLoad(storage({ [askedKey('ada')]: 'soon' }), 'ada', CORE, NOW)).toBe(true);
   });
 });

@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { AvatarStack, Button, Card, EmptyState, Icon } from '@sovereignfs/ui';
 import { type Glance, type HomeTile, homeOf } from '../local/home';
@@ -11,6 +10,7 @@ import { JOINED_KEY } from './AcceptInvite';
 import { ListGlyph } from './ListGlyph';
 import { useTitle } from './title';
 import styles from './HomeScreen.module.css';
+import { useGo } from '../local/navigation';
 
 const openWords = (open: number): string => (open === 0 ? 'Nothing open' : `${open} open`);
 
@@ -21,7 +21,7 @@ const openWords = (open: number): string => (open === 0 ? 'Nothing open' : `${op
  */
 export function HomeScreen() {
   useTitle(['Home']);
-  const router = useRouter();
+  const go = useGo();
   const [archivedShown, setArchivedShown] = useState(false);
   // Someone who has just accepted an invitation lands on that household's first list, once the device has it; the note is forgotten when it has been used.
   const [joined] = useState(() => {
@@ -42,8 +42,8 @@ export function HomeScreen() {
     } catch {
       // Nothing to remove from.
     }
-    router.replace(`/l/${arrival}`);
-  }, [arrival, router]);
+    go.replace(`/l/${arrival}`);
+  }, [arrival, go]);
   const home = useLocalQuery((db) => homeOf(db, Date.now()), []).data;
 
   // Nothing before the device has households (a first load), and nothing to show while someone is on their way to the list they were invited to.
@@ -61,7 +61,7 @@ export function HomeScreen() {
     <div className={styles.page}>
       <header className={styles.head}>
         <h1 className={styles.title}>Home</h1>
-        <Link href="/inventory" className={styles.inventory}>
+        <Link prefetch={false} href="/inventory" className={styles.inventory}>
           <Icon name="package" size="sm" aria-hidden />
           <span>Inventory</span>
         </Link>
@@ -106,7 +106,7 @@ export function HomeScreen() {
 function Continue({ tile, fresh }: { tile: HomeTile; fresh: boolean }) {
   return (
     <Card as="div" interactive padding="lg" className={styles.continue}>
-      <Link href={`/l/${tile.list.id}`} className={styles.continueLink}>
+      <Link prefetch={false} href={`/l/${tile.list.id}`} className={styles.continueLink}>
         <ListGlyph list={tile.list} size="lg" />
         <span className={styles.continueText}>
           <span className={styles.eyebrow}>Continue</span>
@@ -142,7 +142,7 @@ function TileSection({ heading, tiles }: { heading: string; tiles: readonly Home
 function ListTile({ tile, archived = false }: { tile: HomeTile; archived?: boolean }) {
   return (
     <Card as="li" interactive padding="md" className={styles.tile}>
-      <Link href={`/l/${tile.list.id}`} className={styles.tileLink}>
+      <Link prefetch={false} href={`/l/${tile.list.id}`} className={styles.tileLink}>
         <ListGlyph list={tile.list} size="md" />
         <span className={styles.tileName}>
           {tile.list.name}

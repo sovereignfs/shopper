@@ -20,14 +20,17 @@ import { FIELD_VALUE, NAME_KEY, boundTo } from '../household';
  *    the device asks again.
  *
  * A household with anyone else in it is not moved (the others could not be given its keys yet, amendment 2), nor one already moved.
+ *
+ * **A card does not wait for the move** (§7.7): it is encrypted from the start, so the move carries none. A group may therefore have its keyring already,
+ * kept when a card first needed it (`household.key.mine`): the manifest hands it over and the move is made under that one, or the cards could not be opened.
  */
 /**
  * The tables a household's move takes into encryption: every one a household has. **An Inventory item moves with the group it is in** (§8.8, §13.7): it is
  * the person's own group's alone, and the move is for that group's only member, so nobody else's Inventory is in one. Its values are for the group, in the place of
  * a list, under the group's Inventory keys, which the device derives from the keyring it makes (§13.2).
  */
-// A link between a list and a card (24.6) holds nothing a person wrote, so the move takes nothing of it: it is the table the move does not carry.
-type MovedTable = Exclude<SyncedTable, 'list_card'>;
+// A link between a list and a card (24.6) holds nothing a person wrote, and a card (§7.7) is encrypted already, whatever its group: the move takes neither.
+type MovedTable = Exclude<SyncedTable, 'list_card' | 'card'>;
 const MOVED: readonly MovedTable[] = [
   'list',
   'item',
@@ -35,7 +38,6 @@ const MOVED: readonly MovedTable[] = [
   'inventory_item',
   'category',
   'list_category',
-  'card',
 ];
 
 export interface MoveDeps {
@@ -65,6 +67,8 @@ export interface ManifestRow {
 export interface Manifest {
   readonly seq: number;
   readonly person: string;
+  /** The keyring the group already has, as this person keeps it, for the move to be made under; `null` if it has none. */
+  readonly keyring: string | null;
   /**
    * Each row with its list (a list's own id, an item's or a product's list), whose keys its values are encrypted under (RFC 0004); an Inventory item's is its
    * group (its keys are the group's Inventory keys), and it says its starter entry, whose name its name key is made from when it has none of its own.
@@ -81,15 +85,15 @@ const listOfRow = (
   row: { id: string; list_id?: string | null },
   household: string,
 ): string =>
-  table === 'list' || table === 'card'
+  table === 'list'
     ? row.id
     : table === 'inventory_item' || table === 'category'
       ? household
       : (row.list_id ?? '');
 
 /**
- * The group, if it is this account's own, nobody else is on any of its lists (RFC 0004), no link to one of them is waiting, and it is still sealed: its
- * `seq` and the account's person.
+ * The group, if it is this account's own, nobody else is on any of its lists (RFC 0004), no link to one of them is waiting (a card's link carries the
+ * card's keys, which the move leaves as they are, so it holds nothing up), and it is still sealed: its `seq` and the account's person.
  * A group with a shared list stays sealed by the server until each list has keys of its own (task 21.4).
  */
 async function movable(
@@ -112,10 +116,23 @@ async function movable(
           -- A link waiting to one of its lists was made sealed and carries no keys: moved under it, whoever used it could open nothing. It waits until
           -- the link is used, revoked or expired.
           AND NOT EXISTS (SELECT 1 FROM ${appTable(database, 'invitation')} wi WHERE wi.household_id = h.id
-            AND wi.accepted_at IS NULL AND wi.revoked_at IS NULL AND wi.expires_at > ${Date.now()})`,
+            AND wi.card_id IS NULL AND wi.accepted_at IS NULL AND wi.revoked_at IS NULL AND wi.expires_at > ${Date.now()})`,
   );
   if (!found || Number(found.others) > 0) return undefined;
   return { seq: Number(found.seq), person: found.person };
+}
+
+/** The group's keyring as this person keeps it, if it has one: of a group that has moved, or of one a card was written in first. */
+async function keptKeyring(
+  database: Database,
+  household: string,
+  person: string,
+): Promise<string | null> {
+  const kept = await dbGet<{ record: string }>(
+    database,
+    sql`SELECT record FROM ${appTable(database, 'household_key')} WHERE household_id = ${household} AND person_id = ${person}`,
+  );
+  return kept?.record ?? null;
 }
 
 export async function moveManifest(
@@ -135,7 +152,7 @@ export async function moveManifest(
       starter_key?: string | null;
     }>(
       database,
-      table === 'list' || table === 'card'
+      table === 'list'
         ? sql`SELECT id, sealed FROM ${appTable(database, table)} WHERE household_id = ${household} ORDER BY id`
         : table === 'inventory_item'
           ? sql`SELECT id, sealed, starter_key FROM ${appTable(database, table)} WHERE household_id = ${household} ORDER BY id`
@@ -158,7 +175,8 @@ export async function moveManifest(
       };
     });
   }
-  return { seq: here.seq, person: here.person, rows };
+  const keyring = await keptKeyring(database, household, here.person);
+  return { seq: here.seq, person: here.person, keyring, rows };
 }
 
 const movedRow = z.object({
@@ -183,8 +201,6 @@ export const moveInput = z.object({
     category: z.array(movedRow).default([]),
     // A list's copies of people's categories (§8.3): a group the server still seals has none (a copy is refused there), so there is nothing to answer, and a device sends none.
     list_category: z.array(movedRow).default([]),
-    // A card (§7.7) is every field a ciphertext under its own keys, which a group the server still seals has none of, so the server refuses one there: nothing to answer for.
-    card: z.array(movedRow).default([]),
   }),
 });
 
@@ -203,6 +219,10 @@ export async function moveHousehold(
   return transaction(deps.database, async (tx): Promise<MoveResult> => {
     const here = await movable(tx, household, accountId);
     if (!here) return { ok: false, why: 'not-movable' };
+    // A group that has a keyring is moved under it and no other: cards are encrypted under keys derived from it (§7.7). The device asks again, and its
+    // manifest then hands it that one.
+    const kept = await keptKeyring(tx, household, here.person);
+    if (kept !== null && kept !== input.keyring) return { ok: false, why: 'stale' };
     // The household as the manifest saw it, and no later: a change in between would be sealed content this does not answer for.
     const stepped = await dbGet<{ seq: number | string }>(
       tx,
@@ -217,7 +237,7 @@ export async function moveHousehold(
         tx,
         table === 'category'
           ? categoriesWithContent(tx, household, false)
-          : table === 'list' || table === 'inventory_item' || table === 'card'
+          : table === 'list' || table === 'inventory_item'
             ? sql`SELECT id FROM ${appTable(tx, table)} WHERE household_id = ${household}`
             : sql`SELECT id, list_id FROM ${appTable(tx, table)} WHERE household_id = ${household}`,
       );
@@ -253,11 +273,12 @@ export async function moveHousehold(
         );
       }
     }
-    await dbRun(
-      tx,
-      sql`INSERT INTO ${appTable(tx, 'household_key')} (household_id, person_id, epoch, record, created_at)
-          VALUES (${household}, ${here.person}, 1, ${input.keyring}, ${now})`,
-    );
+    if (kept === null)
+      await dbRun(
+        tx,
+        sql`INSERT INTO ${appTable(tx, 'household_key')} (household_id, person_id, epoch, record, created_at)
+            VALUES (${household}, ${here.person}, 1, ${input.keyring}, ${now})`,
+      );
     return { ok: true, seq };
   }).catch((error: unknown) => {
     if (error instanceof Incomplete) return { ok: false as const, why: 'incomplete' as const };

@@ -22,7 +22,11 @@ const sessionCookie = async (context: BrowserContext) =>
 const daysLeft = async (context: BrowserContext): Promise<number> =>
   (((await sessionCookie(context))?.expires ?? 0) * 1000 - Date.now()) / DAY;
 
-async function twoDaysLater(page: Page, database: string, { throughSovereign = false } = {}) {
+async function twoDaysLater(
+  page: Page,
+  database: string,
+  { checkedDaysAgo }: { checkedDaysAgo?: number } = {},
+) {
   // The page is left, and the server given time for whatever it had sent: a request answered after the session was moved would renew it, with the cookie going
   // to a page that has gone, and the app opened next would find nothing to renew.
   await page.goto('about:blank');
@@ -37,12 +41,14 @@ async function twoDaysLater(page: Page, database: string, { throughSovereign = f
     args: [end, Date.now() - 2 * DAY, token],
   });
   expect(moved.rowsAffected).toBe(1);
-  // The last check at Sovereign is as old, so opening the app goes there and back.
-  if (throughSovereign)
-    await store.execute({
+  // When Sovereign was last asked about this sign-in, for one that came from there.
+  if (checkedDaysAgo !== undefined) {
+    const checked = await store.execute({
       sql: 'update sv_core_sign_ins set checked_at = ? where session_id in (select id from sessions where token = ?)',
-      args: [Date.now() - 2 * DAY, token],
+      args: [Date.now() - checkedDaysAgo * DAY, token],
     });
+    expect(checked.rowsAffected).toBe(1);
+  }
   store.close();
   await page.context().addCookies([{ ...cookie, expires: Math.floor(end / 1000) }]);
 }
@@ -63,30 +69,56 @@ test('with Shopper’s own account, opening the app two days later renews the si
 test.describe('signed in through Sovereign', () => {
   test.use({ baseURL: `http://localhost:${PORTS.sovereign}` });
 
-  test('opening the app two days later goes to Sovereign and back, and renews the sign-in for a week', async ({
-    page,
-    context,
-  }) => {
-    const control = `http://localhost:${PORTS.coreControl}`;
+  const control = `http://localhost:${PORTS.coreControl}`;
+
+  async function signInThroughSovereign(page: Page, label: string) {
     const stamp = `${process.pid}-${Date.now()}`;
     const who = {
-      sub: `e2e-session-${stamp}`,
-      email: `session-${stamp}@sovereign.test`,
+      sub: `e2e-${label}-${stamp}`,
+      email: `${label}-${stamp}@sovereign.test`,
       name: 'Sam',
     };
     expect((await page.request.post(`${control}/sign-in-as`, { data: who })).ok()).toBe(true);
     await page.goto('/sign-in');
     await expect(page.getByRole('button', { name: 'User menu' })).toBeVisible({ timeout: 30_000 });
+  }
+
+  /** What the app has asked Sovereign to do since this was called, one `prompt` a request. */
+  async function promptsFrom(page: Page): Promise<() => Promise<(string | null)[]>> {
+    const all = async () =>
+      (await (await page.request.get(`${control}/prompts`)).json()) as (string | null)[];
+    const before = (await all()).length;
+    return async () => (await all()).slice(before);
+  }
+
+  test('opening the app two days later renews the sign-in for a week, and asks Sovereign nothing', async ({
+    page,
+    context,
+  }) => {
+    await signInThroughSovereign(page, 'session');
     await twoDaysLater(page, join(directory(), 'sovereign', 'shopper_auth.db'), {
-      throughSovereign: true,
+      checkedDaysAgo: 2,
     });
     expect(await daysLeft(context)).toBeLessThan(5.1);
-    const prompts = async () =>
-      (await (await page.request.get(`${control}/prompts`)).json()) as (string | null)[];
-    const before = (await prompts()).length;
+    const asked = await promptsFrom(page);
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'User menu' })).toBeVisible({ timeout: 30_000 });
-    expect((await prompts()).slice(before)).toContain('none');
+    await expect.poll(() => daysLeft(context), { timeout: 15_000 }).toBeGreaterThan(6.9);
+    expect(await asked()).toEqual([]);
+  });
+
+  test('a week after Sovereign was last asked, opening the app goes there and back', async ({
+    page,
+    context,
+  }) => {
+    await signInThroughSovereign(page, 'week');
+    await twoDaysLater(page, join(directory(), 'sovereign', 'shopper_auth.db'), {
+      checkedDaysAgo: 8,
+    });
+    const asked = await promptsFrom(page);
+    await page.goto('/');
+    await expect.poll(asked, { timeout: 30_000 }).toContain('none');
+    await expect(page.getByRole('button', { name: 'User menu' })).toBeVisible({ timeout: 30_000 });
     await expect.poll(() => daysLeft(context), { timeout: 15_000 }).toBeGreaterThan(6.9);
   });
 });

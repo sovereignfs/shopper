@@ -6,6 +6,31 @@ All notable changes to Shopper are recorded here. The format follows [Keep a Cha
 Each version's section is also its GitHub release notes. It is written in the change that sets the version, dated that day, and a promotion
 titled `Release vX.Y.Z` is refused without it (RELEASING.md).
 
+## [0.9.2] - 2026-12-13
+
+### Fixed
+
+- **Once you are signed in, Shopper opens from your device without asking the server first,** and moving between Home, your lists, shopping,
+  Inventory and loyalty cards asks it for nothing. On a weak signal the app no longer sits on a blank screen or ignores a tap, and with the server
+  down behind its proxy it no longer shows an error page. Your changes are sent when the server answers.
+- **You are no longer asked for your password just because the server cannot be reached,** and the key this browser keeps is no longer dropped when
+  a gateway in front of the instance answers with an error.
+- A request that gets no answer is given up after a while, so that syncing starts again when the signal is back.
+- On a phone, _Scan card_ and _Add card_ are icon buttons at the right of the Loyalty cards title, no longer stacked one above the other.
+- **You can add a loyalty card while one of your lists is shared.** _Add the card_ stayed greyed out for anyone who had shared a list, or left a link
+  to one unused, before their lists were encrypted on the device. A card is now encrypted on your device in every case; your shared lists stay as they
+  are. Other devices that have Shopper open from before update themselves before they sync again.
+
+### Changed
+
+- **Signed in through Sovereign, Shopper now asks Sovereign about your sign-in once a week, not every hour.** Signing out at Sovereign or deleting
+  an account still ends your Shopper session at once, by the notice Sovereign sends. If that notice does not arrive, it now ends within a week
+  instead of within an hour. A name or picture changed at Sovereign reaches Shopper at that check, or when you next sign in.
+- **Signed in through Sovereign, the list of your other apps is refreshed when you open the Apps button,** not each time a page opens, so opening
+  Shopper no longer asks Sovereign for it. A device with no list yet asks as a page opens, once a day at most, so that the button can appear.
+- **A new version of Shopper is picked up as the app opens,** which reloads it once.
+- Opening Settings from a list loads it as a page; closing it returns you to the list.
+
 ## [0.9.1] - 2026-12-12
 
 ### Fixed

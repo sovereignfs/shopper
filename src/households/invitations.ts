@@ -217,7 +217,8 @@ export async function previewInvitation(
   return {
     kind: row.card_id ? 'card' : 'list',
     invitedBy: inviter?.name ?? '',
-    encrypted: row.encryption === 'encrypted',
+    // A card's link always carries its keys: a card is encrypted whatever its group (§7.7).
+    encrypted: row.card_id !== null || row.encryption === 'encrypted',
   };
 }
 

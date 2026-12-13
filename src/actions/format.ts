@@ -209,8 +209,8 @@ export const FIELDS: Record<SyncedTable, TableFields> = {
     },
     required: ['listId', 'sourceKey', 'name', 'position'],
   },
-  // A loyalty card (§7.7): only in a group that has moved, every field of what the person wrote encrypted under the card's own keys. The device holds it plain as it holds every row, and
-  // the transport encrypts each field at the sync; a group the server seals has none (`apply.ts` refuses a card there, whichever form was sent).
+  // A loyalty card (§7.7): every field of what the person wrote encrypted under the card's own keys, **whether or not its group has moved**. The device holds it plain as it holds every row, and
+  // the transport encrypts each field at the sync; the server takes a card in no other form.
   card: {
     fields: {
       shop: name,

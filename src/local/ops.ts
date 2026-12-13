@@ -4,6 +4,8 @@
  */
 export type OperationResult = { ok: true; result?: unknown } | { ok: false; message: string };
 
+const OPERATION_TIMEOUT_MS = 30_000;
+
 export async function callOperation(
   body: Record<string, unknown>,
   fetcher: typeof fetch = (...args) => fetch(...args),
@@ -15,6 +17,7 @@ export async function callOperation(
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(OPERATION_TIMEOUT_MS),
     });
   } catch {
     return { ok: false, message: 'This needs a connection. Try again when you are back online.' };

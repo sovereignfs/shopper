@@ -7,7 +7,7 @@ import styles from './Wordmark.module.css';
  */
 export function Wordmark({ name }: { name: string }) {
   return (
-    <Link href="/" className={styles.brand} aria-label={name}>
+    <Link prefetch={false} href="/" className={styles.brand} aria-label={name}>
       <span className={styles.wordmark} aria-hidden>
         shopper.
       </span>

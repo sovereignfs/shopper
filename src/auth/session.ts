@@ -1,9 +1,9 @@
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
-import { needsCoreCheck } from '@sovereignfs/auth/core';
 import { readSession } from '@sovereignfs/auth/server';
 import { getAuthStore } from '../db/boot';
 import { ensureAccountRecords } from '../people/account-records';
+import { coreCheckDue } from './core-check';
 import { authSettings, getAuth } from './server';
 import type { Auth } from './auth';
 
@@ -46,9 +46,9 @@ export async function requireSession(): Promise<Session> {
   if (!settings) notFound();
   const session = await getSession();
   if (!session) redirect('/sign-in');
-  // A session that came from core follows core's: an hour after its last check it goes through core with `prompt=none`, which renews it
-  // in place while the person is still signed in there and ends it when they are not (sdk §9.7, auth.md §8).
-  if (settings.sovereign && (await needsCoreCheck(await getAuthStore(), session.session.id)))
+  // A session that came from core follows core's: a week after its last check (`core-check.ts`) it goes through core with `prompt=none`, which
+  // renews it in place while the person is still signed in there and ends it when they are not (sdk §9.7, auth.md §8).
+  if (settings.sovereign && (await coreCheckDue(await getAuthStore(), session.session.id)))
     redirect('/api/auth/sign-in/sovereign?prompt=none');
   // The app's own records of the account (its person), made again if the sign-up could not make them (`ensureAccountRecords`).
   await ensureAccountRecords(session.user);

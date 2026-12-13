@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Button, Dialog, FormField, Input } from '@sovereignfs/ui';
 import { makeList } from '../actions/lists';
@@ -8,6 +7,7 @@ import { MAX_NAME_LENGTH, isName } from '../catalog/name';
 import type { Place } from '../local/places';
 import { useLocal } from '../local/react';
 import styles from './NewListDialog.module.css';
+import { useGo } from '../local/navigation';
 
 /**
  * **_New list_** (RFC 0005, DESIGN.md §16.2): a dialog with a name, opened from the sidebar's row and the drawer's. **Enter makes it,** at once and on the device, and goes
@@ -16,7 +16,7 @@ import styles from './NewListDialog.module.css';
  */
 export function NewListDialog({ place, onClose }: { place: Place; onClose: () => void }) {
   const { client } = useLocal();
-  const router = useRouter();
+  const go = useGo();
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -52,7 +52,7 @@ export function NewListDialog({ place, onClose }: { place: Place; onClose: () =>
     await client.commit(mutation);
     const id = mutation.changes[0]?.id ?? null;
     onClose();
-    if (id) router.push(`/l/${id}`);
+    if (id) go.push(`/l/${id}`);
   }
 
   return (

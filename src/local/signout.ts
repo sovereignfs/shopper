@@ -30,7 +30,7 @@ export interface LeaveOptions {
   /** Deletes the account's database; by default the one `openLocal` opens for it. A test names its own. */
   deleteDatabase?(): Promise<void>;
   /** Forgets who is signed in on this device (`src/identity.ts`); a test names its own, since it has no window. */
-  forgetIdentity?(): void;
+  forgetIdentity?(): void | Promise<void>;
 }
 
 export type Left =
@@ -56,11 +56,12 @@ export async function leaveDevice(options: LeaveOptions): Promise<Left> {
     return { status: 'offline' };
   }
 
+  // The shell opens for whoever is remembered here, so no one is, once they have left: **before** the other tabs are told, which go to the front address
+  // at once and must not be answered with the shell.
+  await (options.forgetIdentity ?? forgetIdentity)();
   options.announce?.();
   client?.close();
   client?.db.close();
   await (options.deleteDatabase ?? (() => deleteLocal(accountId)))();
-  // The shell offline opens for whoever is remembered here, so no one is, once they have left.
-  (options.forgetIdentity ?? forgetIdentity)();
   return { status: 'left' };
 }

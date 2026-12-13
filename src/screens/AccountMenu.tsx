@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { turnOffPush } from '@sovereignfs/pwa/client';
 import { UserMenu } from '@sovereignfs/ui';
@@ -9,6 +8,7 @@ import { useKeys } from '../keys/keys';
 import { useLocal, useLocalQuery } from '../local/react';
 import { failedCount } from '../local/store';
 import styles from './AccountMenu.module.css';
+import { useGo } from '../local/navigation';
 
 /** How long signing out waits for this device's push to be turned off. */
 const PUSH_OFF_MS = 3_000;
@@ -28,7 +28,7 @@ export function AccountMenu({
   /** Core's picture of the person in suite mode (RFC 0005); without one, their initials. */
   picture?: string | undefined;
 }) {
-  const router = useRouter();
+  const go = useGo();
   // The name is the one Settings last saved, before the server is asked again.
   const shown = useAccount().name ?? name;
   const { leave } = useLocal();
@@ -69,13 +69,13 @@ export function AccountMenu({
         size="sm"
         aria-label="User menu"
         items={[
-          { label: 'Settings', icon: 'settings', onSelect: () => router.push('/settings') },
+          { label: 'Settings', icon: 'settings', onSelect: () => go.push('/settings') },
           ...(refused > 0
             ? [
                 {
                   label: `Couldn't sync (${refused})`,
                   icon: 'alert-triangle' as const,
-                  onSelect: () => router.push('/settings/device'),
+                  onSelect: () => go.push('/settings/device'),
                 },
               ]
             : []),

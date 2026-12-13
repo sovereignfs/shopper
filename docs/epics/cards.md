@@ -75,6 +75,10 @@ registry test.
   **Left out of step 1, recorded:** the confirmation that says what deleting an account would do (`previewLeaving`) says nothing of cards yet (a card counts apart in what `deletePerson`
   returns, `cards`); the version 5 to 6 upgrade of the device's store ran in fake-indexeddb only (23.3 ran its step also in real WebKit); and the readable export cannot open a card until step 2
   (it serves a card's ciphertext and the person's own copy of its keys, and counts what it cannot open). A refused change to a card has no sentence of its own in Couldn't sync yet.
+- **Changed in 0.9.2:** a card no longer waits for its group to move. It is encrypted whatever the group's state, under a keyring the account's device
+  makes and keeps when a card first needs it (`household.key.mine`, `EncryptionMemory.ownKeyring`), which the later move uses (`move.ts`, `mover.ts`);
+  `cardsNeedMove` is gone, `cardsNeedKey` refuses a card with no keyring kept, and the sync protocol is 3. A group with a shared list or an unused
+  link never moved, so its account could not add a card. What the steps below say of a group that has moved is as it was built in 0.8.0.
 - **Step 2, done (0.8.0, 2026-11-24): the device's logic.** `deriveCardKeyring` already stood; **`wrapCardKeyring` and `unwrapCardKeyring`** (`cr1.`, bound to the person and the card, so a list's wrapper opens
   none) are what a link and `card_key` carry. `EncryptionMemory.cardKeyring` uses **the reader's own copy first**, handed back in every pull (`hear` takes `encryption.cards`), else derives from the group's
   keyring; **a person on a card only has the copy alone**, and a card whose keys are not here takes no page, so the group's cursor stays and the next pull brings it (a locked key behaves as a list's does). The

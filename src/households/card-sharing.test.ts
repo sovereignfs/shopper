@@ -259,10 +259,10 @@ describe(`making a link to a card (${leg})`, () => {
     expect(row?.token_hash).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('is refused for a card of a group that has not moved, and past twenty waiting links', async () => {
+  it('is made for a card of a group that has not moved too, which carries the card’s keys as any does, and refused past twenty waiting links', async () => {
     const sealed = await somebody(database, 'Sealed');
     const there = crypto.randomUUID();
-    // A card is never kept in a group the server seals, so the row is put there as the statement would have to meet it.
+    // The row and its Admin as the group's first card leaves them, the group still sealed (§13.7).
     await dbRun(
       database,
       sql`INSERT INTO ${appTable(database, 'card')} (id, household_id, position, created_at, seq, fseq) VALUES (${there}, ${sealed.household}, 'a1', 1, 1, '{}')`,
@@ -271,14 +271,30 @@ describe(`making a link to a card (${leg})`, () => {
       database,
       sql`INSERT INTO ${appTable(database, 'card_member')} (id, household_id, card_id, person_id, role, joined_at, left_at, seq) VALUES (${crypto.randomUUID()}, ${sealed.household}, ${there}, ${sealed.personId}, 'admin', 1, NULL, 1)`,
     );
-    const refused = await callAs(database, OPERATIONS, sealed, {
-      op: 'card.invite.create',
-      household: sealed.household,
-      card: there,
-      wrappedKey: WRAPPED,
+    const made = await callAs(
+      database,
+      OPERATIONS,
+      sealed,
+      { op: 'card.invite.create', household: sealed.household, card: there, wrappedKey: WRAPPED },
+      NOW,
+    );
+    expect(made.status).toBe(200);
+    const token = (made.body.result as { path: string }).path.replace('/invite/', '');
+    // The page asks for the link's secret and an open key, and whoever joins keeps their own copy of the card's keys, the group still sealed.
+    expect(await previewInvitation(database, TEST_RING, token, NOW + 1)).toMatchObject({
+      kind: 'card',
+      encrypted: true,
     });
-    expect(refused.status).toBe(409);
-    expect(await links(sql`card_id = ${there}`)).toEqual([]);
+    const joiner = await somebody(database, 'Joiner');
+    expect(await accept(joiner, token)).toMatchObject({ status: 'joined', wrappedKey: WRAPPED });
+    expect(
+      await callAs(database, OPERATIONS, joiner, {
+        op: 'card.key.mine',
+        household: sealed.household,
+        card: there,
+        record: RECORD,
+      }),
+    ).toMatchObject({ status: 200 });
 
     const crowded = await makeCard(ada, crypto.randomUUID());
     for (let i = 0; i < 20; i += 1) await link(ada, crowded);

@@ -40,7 +40,12 @@ export type ContentMode = 'plain' | 'encrypted';
 const cipher = z.string().regex(FIELD_VALUE, 'not an encrypted value');
 const nameKey = z.string().regex(NAME_KEY, 'not a name key');
 
-export function validateMutation(input: unknown, mode: ContentMode = 'plain'): Verdict {
+export function validateMutation(
+  input: unknown,
+  mode: ContentMode = 'plain',
+  /** How a card's content travels, which the server says apart: a card is encrypted whatever its group (§7.7), and a device checks it as the person typed it. */
+  cards: ContentMode = mode,
+): Verdict {
   const head = envelope.safeParse(input);
   if (!head.success) return refuse(head.error);
   const changes: Mutation['changes'][number][] = [];
@@ -61,7 +66,7 @@ export function validateMutation(input: unknown, mode: ContentMode = 'plain'): V
     if (names.length === 0) return { ok: false, problem: `change ${index + 1} says nothing` };
     const clean: Record<string, string | number | null> = {};
     for (const name of names) {
-      const encrypted = mode === 'encrypted' && content.includes(name);
+      const encrypted = (table === 'card' ? cards : mode) === 'encrypted' && content.includes(name);
       const shape =
         mode === 'encrypted' &&
         (table === 'product' || table === 'inventory_item') &&

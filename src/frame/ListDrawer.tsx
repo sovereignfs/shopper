@@ -43,6 +43,7 @@ export function ListDrawer({
       {lists.map(({ list, open, by, synced }) => (
         <li key={list.id}>
           <Link
+            prefetch={false}
             href={`/l/${list.id}`}
             className={styles.tile}
             aria-current={pathname === `/l/${list.id}` ? 'page' : undefined}

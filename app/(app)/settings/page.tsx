@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { one, sectionBefore } from '@/src/account/query';
 import { SettingsRoute } from '@/src/account/SettingsRoute';
-import { HomeScreen } from '@/src/screens/HomeScreen';
+import { UnderSettings } from '@/src/screens/UnderSettings';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +18,7 @@ export default async function Settings({
   if (asked !== undefined) redirect(`/settings/${sectionBefore(asked)}`);
   return (
     <>
-      <HomeScreen />
+      <UnderSettings />
       <SettingsRoute close="home" />
     </>
   );

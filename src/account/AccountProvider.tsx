@@ -10,13 +10,14 @@ import {
   type ReactNode,
 } from 'react';
 import { dateOnly, dateTime, type Regional } from '../format/regional';
+import { readIdentity, rememberIdentity } from '../identity';
 
 /**
  * What the signed-in page knows of the person that Settings can change (RFC 0005): their **name** and, for how dates are written, their **time zone and
  * language**. The server gives them to the signed-in layout; Settings changes them and **says so here**, so that the header and every date follow at once and
  * **no route is refreshed**: the dialog is a route of its own (opened from a page it is an intercepted one, at an address it chose in place), and refreshing it
- * moves what is under it. A fresh answer from the server (a reload, a later navigation) replaces what was chosen here. The offline shell has none: it writes
- * dates as the browser does.
+ * moves what is under it. A fresh answer from the server (a reload, a later navigation) replaces what was chosen here. The shell has the ones the device kept
+ * from the last page the server rendered (`src/identity.ts`).
  */
 interface Facts extends Regional {
   readonly name?: string | undefined;
@@ -38,7 +39,12 @@ export function AccountProvider({
   const [changed, setChanged] = useState<Facts>({});
   // What the server says now is the truth: what was chosen here is only until it answers.
   useEffect(() => setChanged({}), [name, locale, timeZone]);
-  const update = useCallback((patch: Facts) => setChanged((now) => ({ ...now, ...patch })), []);
+  const update = useCallback((patch: Facts) => {
+    setChanged((now) => ({ ...now, ...patch }));
+    // For the shell too, which is what is opened next and asks the server nothing.
+    const who = readIdentity();
+    if (who) rememberIdentity({ ...who, ...patch, name: patch.name ?? who.name });
+  }, []);
   const value = useMemo<Account>(
     () => ({
       name: 'name' in changed ? changed.name : name,

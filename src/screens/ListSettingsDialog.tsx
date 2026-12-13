@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -24,6 +23,7 @@ import { linkableCardsOf } from '../local/list-cards-view';
 import { callOperation } from '../local/ops';
 import { useLocal, useLocalQuery } from '../local/react';
 import styles from './ListSettingsDialog.module.css';
+import { useGo } from '../local/navigation';
 
 type Found = Extract<ListData, { found: true }>;
 
@@ -126,7 +126,10 @@ function CardsSection({ list }: { list: ListRow }) {
         </p>
         {cards && cards.length === 0 ? (
           <p className={styles.muted}>
-            You have no cards here yet. <Link href="/cards">Add one under Loyalty cards.</Link>
+            You have no cards here yet.{' '}
+            <Link prefetch={false} href="/cards">
+              Add one under Loyalty cards.
+            </Link>
           </p>
         ) : null}
         <ul className={styles.cards}>
@@ -254,7 +257,7 @@ function General({ list }: { list: ListRow }) {
 /** Archive or restore, and, for an archived list and its Admin alone, delete for good after a confirmation. */
 function ArchiveAndDelete({ data }: { data: Found }) {
   const { client } = useLocal();
-  const router = useRouter();
+  const go = useGo();
   const { list, household } = data;
   const archived = list.archivedAt !== null;
   const [confirming, setConfirming] = useState(false);
@@ -277,7 +280,7 @@ function ArchiveAndDelete({ data }: { data: Found }) {
     }
     // The list and its items are gone from the server; this device learns it at its next sync, so it is asked for now, so that the front address does not open it.
     await client.sync();
-    router.push('/');
+    go.push('/');
   }
 
   return (

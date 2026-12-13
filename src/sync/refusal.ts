@@ -52,12 +52,12 @@ export const copiesNeedMove = () =>
     'Your own categories can be put on this list once its group is encrypted.',
   );
 
-/**
- * A loyalty card in a group the server still seals (§7.7): a card's every field is a ciphertext under the card's own keys, which a group that has not moved has none of, and the server never
- * holds a card's number in a form it can read. Not `held`, for the reason a copy's refusal is not: it would keep itself and everything after it in the outbox for ever.
- */
-export const cardsNeedMove = () =>
-  new Refusal('unsupported', 'Cards can be kept once your lists are encrypted on your devices.');
+/** A card in a group whose keyring is not kept: nothing could open it (§7.7). A device keeps the keyring before it sends a card. */
+export const cardsNeedKey = () =>
+  new Refusal(
+    'unsupported',
+    'This card could not be saved, as its encryption key was not. Reload Shopper and add it again.',
+  );
 
 /** The mutation names a kind of row the server does not apply yet. */
 export const unsupported = (table: string) =>

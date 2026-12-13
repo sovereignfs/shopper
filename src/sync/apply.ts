@@ -23,7 +23,7 @@ import { mergeChange } from './merge';
 import { OTHER } from '../catalog/categories';
 import {
   Refusal,
-  cardsNeedMove,
+  cardsNeedKey,
   copiesNeedMove,
   duplicate,
   invalid,
@@ -100,7 +100,8 @@ export async function applyMutation(
         )
       : undefined;
   const mode: ContentMode = state?.encryption === 'encrypted' ? 'encrypted' : 'plain';
-  let verdict = validateMutation(input, mode);
+  // A card is every field a ciphertext whatever its group (§7.7).
+  let verdict = validateMutation(input, mode, 'encrypted');
   // Good in the other form: the household moved under the device. What it says is still checked as the sender's (`run`), and then it is held.
   let sent = mode;
   if (!verdict.ok) {
@@ -180,10 +181,23 @@ async function run(
     // which would keep it and everything after it in the outbox for ever.
     if (spec.table === 'list_category' && stepped.encryption !== 'encrypted')
       throw copiesNeedMove();
-    // A card is every field a ciphertext under its own keys (§7.7): a group the server seals has none to make it under, and the server never holds a card in a form it can read.
-    if (spec.table === 'card' && stepped.encryption !== 'encrypted') throw cardsNeedMove();
+    // A card is every field a ciphertext under its own keys (§7.7). In a group the server still seals those keys come from the group's keyring, which the
+    // device keeps here first (`household.key.mine`): a card is not written while nothing kept could open it.
+    if (
+      spec.table === 'card' &&
+      stepped.encryption !== 'encrypted' &&
+      !(await keyringKept(database, mutation.householdId))
+    )
+      throw cardsNeedKey();
     if (moved) throw new Held();
-    const outcome = await applyChange(deps, spec, mutation.householdId, change, seq, now);
+    const outcome = await applyChange(
+      spec.table === 'card' ? { ...deps, mode: 'encrypted' } : deps,
+      spec,
+      mutation.householdId,
+      change,
+      seq,
+      now,
+    );
     // An item moved to another list leaves the devices of those on the first and not on the second (RFC 0004): a tombstone of no list, which the pull
     // hands only to a reader who cannot see the item where it is now (it names an id and nothing else). Of no list, so that a second move cannot keep it
     // from those on the first.
@@ -245,6 +259,15 @@ async function run(
 }
 
 type Row = Record<string, unknown>;
+
+/** Whether the group's keyring is kept, which a group has once it has moved, or once a card needed it (§13.7). */
+async function keyringKept(database: Database, household: string): Promise<boolean> {
+  const kept = await dbGet<{ household_id: string }>(
+    database,
+    sql`SELECT household_id FROM ${appTable(database, 'household_key')} WHERE household_id = ${household}`,
+  );
+  return kept !== undefined;
+}
 
 interface Outcome {
   /** The rows written: none for a change that changes nothing, the row it was folded into for a fold. */

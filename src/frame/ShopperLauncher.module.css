@@ -1,0 +1,4 @@
+/* Only there to hear the launcher's click: it draws no box of its own, so the header lays the launcher out as before. */
+.watch {
+  display: contents;
+}

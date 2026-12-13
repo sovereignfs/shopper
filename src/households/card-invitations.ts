@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { KeyRing } from '../crypto/keys';
 import type { Database } from '../db/client';
-import { dbAll, dbGet } from '../db/exec';
+import { dbAll } from '../db/exec';
 import { appTable } from '../db/tables';
 import { cardAdminOf } from '../access/membership';
 import { personById } from '../people/people';
@@ -10,7 +10,7 @@ import { INVITATION_TTL_MS, MAX_LIVE_INVITATIONS, hashToken, newToken } from './
 /**
  * **Links to a card** (DESIGN.md §7.7, §13.5, RFC 0007), as a list's (`invitations.ts`): a random token of 32 bytes stored only as its hash, valid 14 days, single-use, revocable, at most 20 live for a
  * card. **Only the card's Admin makes, lists and revokes them** (a Member of a card sees and shows it, and leaves), and every statement carries that condition, never a check made first. A link to a
- * card is made in a group that has moved, since a card exists in no other, and **carries that card's keys and no other** (`wrappedKey`, wrapped by the Admin's browser under the link's secret).
+ * card **carries that card's keys and no other** (`wrappedKey`, wrapped by the Admin's browser under the link's secret), whether or not the card's group has moved.
  * Accepting is `acceptInvitation`'s, in one transaction with the list's links, since one page and one door take both.
  */
 export type MadeCardLink =
@@ -37,16 +37,6 @@ export async function createCardInvitation(
     sql`UPDATE ${table} SET wrapped_key = NULL
         WHERE household_id = ${household} AND card_id = ${card} AND wrapped_key IS NOT NULL AND expires_at <= ${now} RETURNING id`,
   );
-  const state = await dbGet<{ encryption: string }>(
-    database,
-    sql`SELECT h.encryption FROM ${appTable(database, 'household')} h
-        WHERE h.id = ${household} AND ${cardAdminOf(database, card, accountId)}`,
-  );
-  if (state && state.encryption !== 'encrypted')
-    return {
-      ok: false,
-      refused: 'This card cannot be shared yet: reload the page and try again.',
-    };
   const id = crypto.randomUUID();
   const token = newToken();
   const expiresAt = now + INVITATION_TTL_MS;

@@ -98,7 +98,7 @@ test('works with no network: opened, renamed and archived on the device, and the
     .toBe(0);
   const reply = await page.request.post('/api/sync', {
     headers: { origin: baseURL ?? '', 'content-type': 'application/json' },
-    data: { version: 2, outbox: [], cursors: {} },
+    data: { version: 3, outbox: [], cursors: {} },
   });
   expect(await reply.text()).toContain(list);
 });

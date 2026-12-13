@@ -11,11 +11,13 @@ import {
   deriveListKeyring,
   deviceInventoryNameKey,
   listNameKey,
+  newKeyring,
   openField,
   sealField,
   unwrapCardKeyring,
   unwrapKeyring,
   unwrapListKeyring,
+  wrapKeyring,
 } from './household';
 
 /**
@@ -32,6 +34,8 @@ import {
  * - **A value is opened only for its list and the row it was encrypted for, or one folded into it** (the pull's aliases).
  * - **A card is encrypted for itself** (task 24.2, RFC 0007): each field under the card's own keys, bound to the card in the place of a list. A card's keys are the reader's own copy of them, given by a
  *   link, else derived from the group's keyring (`EncryptionMemory.cardKeyring`); a person on a card only has the first.
+ * - **A card is encrypted whatever its group** (§7.7). In a group that has not moved, whose other content goes as it is, the group's keyring is made and kept on the server when a card first needs it
+ *   (`EncryptionMemory.ownKeyring`). A card whose keys are not here yet waits by itself, with what names it, and holds nothing else back.
  * - **An Inventory item is encrypted for its group** (task 23.3), in the place of a list, under the group's Inventory keys, which are derived from the
  *   group's keyring alone (`EncryptionMemory.inventoryKeyring`) and never from a copy of a list's keys that a link gave: nobody else has them.
  */
@@ -52,6 +56,9 @@ export type ContentOf = (id: string) => Promise<{ name: string; note: string | n
 /** The starter entry an Inventory item overrides, as the device holds it (never changed once made): what a change that names no starter entry needs for the name key. */
 export type StarterOf = (id: string) => Promise<string | null | undefined>;
 
+/** Keeps a group's keyring on the server, wrapped (`household.key.mine`), and answers **the one that stands there**; `undefined` if it could not. */
+export type KeepKeyring = (household: string, record: string) => Promise<string | undefined>;
+
 /** An Inventory override of a starter entry this version of Shopper does not have: its name key cannot be made here. */
 export class UnknownEntry extends Error {}
 
@@ -68,6 +75,8 @@ export class EncryptionMemory {
   private readonly cardRecords = new Map<string, { record: string; person: string }>();
   /** Groups a pull has said this session how to open: a list of one still without keys is one this device will not get keys for. */
   private readonly heard = new Set<string>();
+  /** The reader's person in each group a pull has named, which a keyring made here is bound to. */
+  private readonly persons = new Map<string, string>();
 
   constructor(
     private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | undefined,
@@ -112,6 +121,7 @@ export class EncryptionMemory {
   ): void {
     this.heard.add(household);
     if (!keys.person) return;
+    this.persons.set(household, keys.person);
     if (keys.keyring) this.remember(household, keys.keyring, keys.person);
     for (const [list, record] of Object.entries(keys.lists ?? {})) {
       if (this.listRecords.get(list)?.record === record) continue;
@@ -142,6 +152,28 @@ export class EncryptionMemory {
     const ring = await unwrapKeyring(appKey, known.record, { person: known.person, household });
     if (ring) this.rings.set(household, ring);
     return ring;
+  }
+
+  /**
+   * **The group's own keyring, made if it has none** (§13.7): a group that has not moved has none until a card, which is encrypted whatever its group,
+   * needs one. It is used only once the server has it, and **the one the server already has stands**, so that the account's devices and the later move are
+   * all under one. `undefined` until a pull has said who the reader is, with the app key locked, or if it could not be kept now.
+   */
+  async ownKeyring(
+    household: string,
+    appKey: CryptoKey | undefined,
+    keep: KeepKeyring,
+  ): Promise<Keyring | undefined> {
+    const open = await this.keyring(household, appKey);
+    if (open) return open;
+    const person = this.persons.get(household);
+    // A keyring that is here and does not open is not one to make again.
+    if (this.records.has(household) || !person || !appKey) return undefined;
+    const record = await wrapKeyring(appKey, newKeyring(), { person, household });
+    const stands = await keep(household, record);
+    if (!stands) return undefined;
+    this.remember(household, stands, person);
+    return this.keyring(household, appKey);
   }
 
   /**
@@ -245,6 +277,7 @@ export function encryptingTransport(
   onPlain?: (households: readonly string[]) => void,
   contentOf: ContentOf = async () => undefined,
   starterOf: StarterOf = async () => undefined,
+  keepKeyring: KeepKeyring = async () => undefined,
 ): Transport {
   return async (request) => {
     const appKey = keys.appKey();
@@ -255,6 +288,7 @@ export function encryptingTransport(
       listOf,
       contentOf,
       starterOf,
+      keepKeyring,
     );
     const result = await inner({ ...request, outbox });
     if (result.kind !== 'ok') return result;
@@ -291,6 +325,7 @@ async function encryptOutbox(
   listOf: ListOf,
   contentOf: ContentOf,
   starterOf: StarterOf,
+  keepKeyring: KeepKeyring,
 ): Promise<{
   outbox: unknown[];
   held: Set<string>;
@@ -303,12 +338,31 @@ async function encryptOutbox(
   const moved = new Map<string, string>();
   const listAt: ListOf = async (table, id) =>
     (table === 'item' ? moved.get(id) : undefined) ?? listOf(table, id);
+  // The cards of unmoved groups, and their links, that are waiting for keys: what names one waits behind it, in order.
+  const waiting = new Set<string>();
+  // Those a card waits in because no pull has named the reader yet: this answer will.
+  const unheard = new Set<string>();
   for (const raw of request.outbox) {
     const mutation = raw as Mutation;
     const household = mutation.householdId;
     if (held.has(household)) continue;
     if (!memory.isEncrypted(household)) {
-      outbox.push(mutation);
+      const named = cardsNamed(mutation);
+      const sent = named.some((id) => waiting.has(id))
+        ? undefined
+        : await encryptCards(mutation, async (card) => {
+            const ring = await memory.cardKeyring(household, card, appKey);
+            if (ring) return ring;
+            const group = await memory.ownKeyring(household, appKey, keepKeyring);
+            return group ? memory.cardKeyring(household, card, appKey) : undefined;
+          });
+      if (sent) {
+        outbox.push(sent);
+        continue;
+      }
+      for (const id of named) waiting.add(id);
+      // No pull has said who the reader is, which a new keyring is bound to: this answer will, and another round sends the card.
+      if (!memory.hasHeard(household)) unheard.add(household);
       continue;
     }
     if (!appKey || !memory.hasHeard(household)) {
@@ -353,7 +407,32 @@ async function encryptOutbox(
       if (change.table === 'item' && typeof change.fields.listId === 'string')
         moved.set(change.id, change.fields.listId);
   }
-  return { outbox, held, refused };
+  return { outbox, held: new Set([...held, ...unheard]), refused };
+}
+
+/** The cards a mutation names, and the links to them: what has to wait if one of them does. */
+function cardsNamed(mutation: Mutation): string[] {
+  return mutation.changes.flatMap((change) => {
+    if (change.table === 'card') return [change.id];
+    if (change.table !== 'list_card') return [];
+    const card = change.fields.cardId;
+    return typeof card === 'string' ? [change.id, card] : [change.id];
+  });
+}
+
+/** A mutation of a group that has not moved, with its cards encrypted and the rest as it is; `undefined` while a card's keys are not here. */
+async function encryptCards(
+  mutation: Mutation,
+  cardRingOf: (card: string) => Promise<Keyring | undefined>,
+): Promise<Mutation | undefined> {
+  if (!mutation.changes.some((change) => change.table === 'card')) return mutation;
+  const changes = [];
+  for (const change of mutation.changes) {
+    const sent = change.table === 'card' ? await encryptCard(change, cardRingOf) : change;
+    if (!sent) return undefined;
+    changes.push(sent);
+  }
+  return { ...mutation, changes };
 }
 
 /**
@@ -574,7 +653,11 @@ async function openAnswer(
   const households: HouseholdPull[] = [];
   for (const pull of answer.households) {
     if (pull.encryption.state !== 'encrypted') {
-      households.push(pull);
+      memory.hear(pull.household, pull.encryption);
+      const opened = await openCards(pull, (card) =>
+        memory.cardKeyring(pull.household, card, appKey),
+      );
+      households.push(held.has(pull.household) ? { ...opened, more: true } : opened);
       continue;
     }
     memory.markEncrypted(pull.household);
@@ -604,6 +687,55 @@ const TABLE_OF: Record<
   // A list's copy of a person's category (§8.3): its name is for its list, under the list's keys, like an item's.
   listCategories: 'list_category',
 };
+
+/** A card's row with each field opened under the card's own keys and bound to the card; `undefined` if its keys are not here or a value does not open. */
+async function openCard(
+  row: unknown,
+  cardRingOf: (card: string) => Promise<Keyring | undefined>,
+): Promise<Record<string, unknown> | undefined> {
+  const { encrypted, ...rest } = row as Record<string, unknown> & {
+    encrypted?: Record<string, string>;
+  };
+  const id = String(rest.id);
+  const fields: Record<string, unknown> = { ...rest };
+  for (const field of CONTENT.card) {
+    const value = encrypted?.[field];
+    if (value === undefined) {
+      // A field a card does not have is nothing (the shop, the number, the kind and the code are never absent).
+      if (!['shop', 'number', 'kind', 'code'].includes(field)) fields[field] = null;
+      continue;
+    }
+    const ring = await cardRingOf(id);
+    const text = ring
+      ? await openField(ring, { list: id, table: 'card', row: id, field }, value)
+      : undefined;
+    if (text === undefined) return undefined;
+    fields[field] = text;
+  }
+  return fields;
+}
+
+/**
+ * **The cards of a group that has not moved** (§7.7), whose other content is as the server sent it. A card that does not open here (a locked app key) is
+ * left out by itself, and the cursor is held before it, so that a later sync brings it again.
+ */
+async function openCards(
+  pull: HouseholdPull,
+  cardRingOf: (card: string) => Promise<Keyring | undefined>,
+): Promise<HouseholdPull> {
+  if (!pull.cards || pull.cards.length === 0) return pull;
+  const cards: Record<string, unknown>[] = [];
+  let shut: number | undefined;
+  for (const row of pull.cards) {
+    const opened = await openCard(row, cardRingOf);
+    if (opened) cards.push(opened);
+    else shut = Math.min(shut ?? Number.MAX_SAFE_INTEGER, Number((row as { seq: number }).seq));
+  }
+  const taken = { ...pull, cards } as HouseholdPull;
+  return shut === undefined
+    ? taken
+    : { ...taken, cursor: Math.min(pull.cursor, shut - 1), more: false };
+}
 
 /** Every row of a moved group's pull, its content opened under its list's keys; `undefined` if a value does not open, so that none of the page is taken. */
 export async function openPull(
@@ -673,26 +805,9 @@ export async function openPull(
   // The cards the reader is on (RFC 0007), each field opened under the card's own keys and bound to the card; a card whose keys are not here, or a value that does not open, takes no page.
   const cards: Record<string, unknown>[] = [];
   for (const row of pull.cards ?? []) {
-    const { encrypted, ...rest } = row as Record<string, unknown> & {
-      encrypted?: Record<string, string>;
-    };
-    const id = String(row.id);
-    const fields: Record<string, unknown> = { ...rest };
-    for (const field of CONTENT.card) {
-      const value = encrypted?.[field];
-      if (value === undefined) {
-        // A field a card does not have is nothing (the shop, the number, the kind and the code are never absent).
-        if (!['shop', 'number', 'kind', 'code'].includes(field)) fields[field] = null;
-        continue;
-      }
-      const ring = await cardRingOf(id);
-      const text = ring
-        ? await openField(ring, { list: id, table: 'card', row: id, field }, value)
-        : undefined;
-      if (text === undefined) return undefined;
-      fields[field] = text;
-    }
-    cards.push(fields);
+    const opened = await openCard(row, cardRingOf);
+    if (!opened) return undefined;
+    cards.push(opened);
   }
   // A folded item's second note, carried for a device to join (§12.4): shown joined with the first on every device alike.
   for (const alias of pull.aliases) {

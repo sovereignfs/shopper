@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { authClient } from '../auth/client';
+import { forgetIdentity } from '../identity';
 import { messageFor } from '../auth/messages';
 import { deleteLocal } from '../local/db';
 import { useLocal } from '../local/react';
@@ -112,6 +113,7 @@ export function DeleteAccountSection({ email, vaultId }: { email: string; vaultI
       await authClient.signOut().catch(() => undefined);
       // The account's lists go from this device with it: there is nothing to send them to.
       await deleteLocal(accountId).catch(() => undefined);
+      await forgetIdentity();
       window.location.assign('/');
     } catch {
       setProblem('That needs a connection.');

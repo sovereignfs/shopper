@@ -161,7 +161,7 @@ export const ACCESS: readonly Access[] = [
     kind: 'route',
     address: '/api/account/sign-out',
     who: 'signed-in',
-    note: 'Where signing out of this session goes once the device has let go: core’s sign-out for a session that came from core (auth.md §8), or none. Reads only the session’s own sign-in through core.',
+    note: 'Where signing out of this session goes once the device has let go: core’s sign-out for a session that came from core (auth.md §8), or none, asked even when the session is due to be checked at core. Reads only the session’s own sign-in through core.',
   },
   {
     kind: 'route',
@@ -240,6 +240,12 @@ export const ACCESS: readonly Access[] = [
     address: 'card.member.remove',
     who: 'admin',
     note: 'A card’s Admin removes someone from it, never an Admin; a Member’s attempt, a person on a list of its group and an outsider read as not found.',
+  },
+  {
+    kind: 'operation',
+    address: 'household.key.mine',
+    who: 'admin',
+    note: 'The group’s own account keeps its keyring, wrapped under its app key, when a card needs it before the group has moved (§13.7): the one already there stands. Anyone else, a person on one of its lists included, reads as not found.',
   },
   {
     kind: 'operation',

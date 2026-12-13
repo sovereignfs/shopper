@@ -93,7 +93,7 @@ const link = (item: AppSidebarItem | AppSidebarAction, props: AppSidebarLinkProp
       {props.children}
     </button>
   ) : (
-    <Link {...props} />
+    <Link {...props} prefetch={false} />
   );
 
 function Frame({

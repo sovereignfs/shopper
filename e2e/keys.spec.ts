@@ -54,7 +54,7 @@ test('a new account’s household moves to its device’s encryption: what is ty
       async () => {
         const reply = await page.request.post(`${base}/api/sync`, {
           headers: { origin: base, 'content-type': 'application/json' },
-          data: { version: 2, outbox: [], cursors: {} },
+          data: { version: 3, outbox: [], cursors: {} },
         });
         const text = await reply.text();
         const body = JSON.parse(text) as {
@@ -79,7 +79,7 @@ test('a new account’s household moves to its device’s encryption: what is ty
     (await (
       await page.request.post(`${base}/api/sync`, {
         headers: { origin: base, 'content-type': 'application/json' },
-        data: { version: 2, outbox: [], cursors: {} },
+        data: { version: 3, outbox: [], cursors: {} },
       })
     ).json()) as { households: { household: string }[] }
   ).households;

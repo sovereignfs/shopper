@@ -387,6 +387,38 @@ describe(`a person's export (${testTarget().leg})`, () => {
     expect(JSON.stringify(parts)).not.toContain('lr1.grace.copy');
   });
 
+  it('holds the card of a group that has not moved as its ciphertext, with the keyring that opens it, beside lists the server still reads (§13.7)', async () => {
+    const nia = await somebody(database, 'Nia');
+    const card = crypto.randomUUID();
+    await dbRun(
+      database,
+      sql`INSERT INTO ${appTable(database, 'household_key')} (household_id, person_id, epoch, record, created_at) VALUES (${nia.household}, ${nia.personId}, 1, 'hk1.nia.ring', 1)`,
+    );
+    await dbRun(
+      database,
+      sql`INSERT INTO ${appTable(database, 'card')} (id, household_id, sealed, encrypted, position, created_at, seq, fseq) VALUES (${card}, ${nia.household}, '', '{"shop":"e2.nia"}', 'a1', 1, 1, '{}')`,
+    );
+    await addCardMember(database, {
+      household: nia.household,
+      card,
+      person: nia.personId,
+      role: 'admin',
+      seq: 1,
+      now: 1,
+    });
+    const parts = await personRecords(database, TEST_RING, nia.accountId);
+    const of = (kind: string) => parts.find((part) => part.kind === kind);
+    expect(of('card')).toBeUndefined();
+    expect(of('card_encrypted')).toMatchObject({
+      endToEnd: true,
+      records: [{ id: card, content: { shop: 'e2.nia' } }],
+    });
+    expect(of('household_key')?.records).toEqual([
+      { household: nia.household, epoch: 1, record: 'hk1.nia.ring' },
+    ]);
+    expect(of('list')?.endToEnd).toBe(false);
+  });
+
   it('holds a person’s own Inventory, and nothing of it in the export of someone on one of their group’s lists (23.3)', async () => {
     const host = await somebody(database, 'Hostess');
     const guest = await somebody(database, 'Guest');

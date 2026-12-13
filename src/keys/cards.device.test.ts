@@ -15,7 +15,9 @@ import { OPERATIONS } from '../households/ops';
 import { SyncClient } from '../local/client';
 import { type LocalDatabase, deleteLocal, localName, openLocal } from '../local/db';
 import { rowListOf } from '../local/row-list';
-import { cardMembersOf, cardsOf, failedOf } from '../local/store';
+import { cardMembersOf, cardsOf, failedOf, itemsOf, outboxSize } from '../local/store';
+import { addItem } from '../actions/items';
+import { createCardInvitation } from '../households/card-invitations';
 import { type Wire, serverTransport } from '../local/test-support';
 import type { EndpointDeps } from '../sync/endpoint';
 import {
@@ -85,24 +87,48 @@ const memoryStore = () => {
 };
 
 /** A device as the page makes one (`react.tsx`): the transport that encrypts and opens, and the one row-to-list lookup. */
-async function deviceOf(who: Someone, key: CryptoKey, storage = memoryStore()) {
+async function freshStore(who: Someone): Promise<LocalDatabase> {
   const name = localName(`${who.accountId}-${crypto.randomUUID()}`);
   names.push(name);
   const db = await openLocal('', name);
   opened.push(db);
+  return db;
+}
+
+async function deviceOf(
+  who: Someone,
+  key: CryptoKey,
+  storage = memoryStore(),
+  /** The store of a device whose page is loaded again: what it holds stays, and what its memory had heard does not. */
+  kept?: LocalDatabase,
+) {
+  const db = kept ?? (await freshStore(who));
   const wire: Wire = { offline: false, requests: [] };
   const memory = new EncryptionMemory(storage, `k-${crypto.randomUUID()}`);
+  /** The app key locked, as it is with no network: shut it, and open it again. */
+  const lock = { shut: false };
   const client = new SyncClient({
     db,
     transport: encryptingTransport(
       serverTransport(deps, who, wire),
-      { appKey: () => key },
+      { appKey: () => (lock.shut ? undefined : key) },
       memory,
       rowListOf(db),
+      undefined,
+      undefined,
+      undefined,
+      async (household, record) => {
+        const reply = await callAs(database, OPERATIONS, who, {
+          op: 'household.key.mine',
+          household,
+          record,
+        });
+        return (reply.body.result as { record?: string } | undefined)?.record;
+      },
     ),
     now: () => (clock += 1000),
   });
-  return { who, db, wire, client, memory, key };
+  return { who, db, wire, client, memory, key, lock };
 }
 type Dev = Awaited<ReturnType<typeof deviceOf>>;
 
@@ -577,5 +603,167 @@ describe(`a card linked to a list (${leg})`, () => {
     expect(shown).toMatchObject([{ id: card, shop: 'TescoLink', number: '5901234123457' }]);
     // Nothing the server holds of the link or the card is readable.
     expect(await everyRow()).not.toContain('TescoLink');
+  });
+});
+
+/**
+ * **A group that cannot move yet** (§7.7, §13.7): someone is on one of its lists, so the server goes on sealing them, and a card is encrypted on the
+ * device all the same, under the group's keyring, made when the card needs it and used by the move when it comes.
+ */
+describe(`a card in a group that has not moved (${leg})`, () => {
+  const sharedGroup = async (name: string) => {
+    const owner = await somebody(database, name);
+    const friend = await somebody(database, `${name}Friend`);
+    await joinList(database, owner.household, owner.list, friend);
+    return { owner, friend };
+  };
+  const card = (who: Someone, shop: string) =>
+    makeCard(env(), {
+      householdId: who.household,
+      position: 'a1',
+      shop,
+      number: `${shop}-634004`,
+      kind: 'code128',
+      code: `${shop}-9`,
+    });
+  const add = async (d: Dev, name: string) => {
+    const list = await d.client.read((db) => db.get('list', d.who.list));
+    if (!list) throw new Error('no list');
+    return d.client.commit(addItem(env(), { list, name, last: null, by: d.who.personId }));
+  };
+  const stored = async (who: Someone) =>
+    dbAll<{ sealed: string; encrypted: string | null }>(
+      database,
+      sql`SELECT sealed, encrypted FROM ${appTable(database, 'card')} WHERE household_id = ${who.household}`,
+    );
+  const shops = async (d: Dev) => (await cards(d)).map((row) => row.shop);
+  const items = async (d: Dev) =>
+    (await d.client.read((db) => itemsOf(db, d.who.list, { cleared: true }))).map(
+      (row) => row.name,
+    );
+
+  it('is sent as ciphertext while the lists stay sealed, and opens on the person’s other devices, and still after the move', async () => {
+    const { owner } = await sharedGroup('AdaStays');
+    const first = await deviceOf(owner, await appKey());
+    await first.client.sync();
+    expect(await new Mover(first.memory, moveFetch(owner)).run([owner.household], first.key)).toBe(
+      false,
+    );
+    // The page loaded again: the device holds the group, and has heard nothing of its keys yet. One sync takes both.
+    const a = await deviceOf(owner, first.key, memoryStore(), first.db);
+    await a.client.commit(card(owner, `Sealed${MARKER}`));
+    await add(a, 'Milk');
+    await a.client.sync();
+    expect(await failedOf(a.db)).toEqual([]);
+    expect(await outboxSize(a.db)).toBe(0);
+    const [row] = await stored(owner);
+    expect(row?.sealed).toBe('');
+    expect(await everyRow()).not.toContain(MARKER);
+    expect(
+      await dbAll(
+        database,
+        sql`SELECT encryption FROM ${appTable(database, 'household')} WHERE id = ${owner.household} AND encryption = 'sealed'`,
+      ),
+    ).toHaveLength(1);
+    expect(await shops(a)).toEqual([`Sealed${MARKER}`]);
+
+    const b = await deviceOf(owner, a.key);
+    // Locked, the lists arrive and the card does not; it is not passed over, and comes when the key opens.
+    b.lock.shut = true;
+    await b.client.sync();
+    expect(await items(b)).toEqual(['Milk']);
+    expect(await cards(b)).toEqual([]);
+    b.lock.shut = false;
+    await b.client.sync();
+    expect(await shops(b)).toEqual([`Sealed${MARKER}`]);
+
+    // The friend leaves, and the group moves under the keyring the card was written under.
+    await dbRun(
+      database,
+      sql`UPDATE ${appTable(database, 'list_member')} SET left_at = 1 WHERE list_id = ${owner.list} AND person_id <> ${owner.personId}`,
+    );
+    expect(await new Mover(b.memory, moveFetch(owner)).run([owner.household], b.key)).toBe(true);
+    await b.client.sync();
+    const c = await deviceOf(owner, a.key);
+    await c.client.sync();
+    expect(await shops(c)).toEqual([`Sealed${MARKER}`]);
+    expect(await items(c)).toEqual(['Milk']);
+    expect(await everyRow()).not.toContain(MARKER);
+  });
+
+  it('waits by itself while the key is locked, with the link to it, and holds nothing else back', async () => {
+    const { owner } = await sharedGroup('AdaLocked');
+    const a = await deviceOf(owner, await appKey());
+    await a.client.sync();
+    a.lock.shut = true;
+    const made = card(owner, 'Waits');
+    await a.client.commit(made);
+    await a.client.commit(
+      linkCard(env(), {
+        householdId: owner.household,
+        listId: owner.list,
+        cardId: made.changes[0]?.id ?? '',
+      }),
+    );
+    await add(a, 'Bread');
+    await a.client.sync();
+    expect(await outboxSize(a.db)).toBe(2);
+    expect(await stored(owner)).toEqual([]);
+    expect(
+      await dbAll(
+        database,
+        sql`SELECT id FROM ${appTable(database, 'item')} WHERE household_id = ${owner.household}`,
+      ),
+    ).toHaveLength(1);
+    a.lock.shut = false;
+    await a.client.sync();
+    expect(await failedOf(a.db)).toEqual([]);
+    expect(await outboxSize(a.db)).toBe(0);
+    expect(await stored(owner)).toHaveLength(1);
+    expect(await a.client.read((db) => cardsOfList(db, owner.list))).toMatchObject([
+      { shop: 'Waits' },
+    ]);
+  });
+
+  it('is shared by a link, which carries its keys, and opened by a person on the card alone', async () => {
+    const { owner } = await sharedGroup('AdaShares');
+    const guest = await somebody(database, 'MiaGuest');
+    const a = await deviceOf(owner, await appKey());
+    await a.client.sync();
+    const made = card(owner, 'Given');
+    const id = made.changes[0]?.id ?? '';
+    await a.client.commit(made);
+    await a.client.sync();
+    const ring = await a.memory.cardKeyring(owner.household, id, a.key);
+    if (!ring) throw new Error('no ring');
+    const secret = newLinkSecret();
+    const link = await createCardInvitation(database, {
+      household: owner.household,
+      card: id,
+      accountId: owner.accountId,
+      personId: owner.personId,
+      now: Date.now(),
+      wrappedKey: await wrapCardForLink(ring, secret, id),
+    });
+    if (!link.ok) throw new Error(link.refused);
+    const joined = await acceptInvitation(database, TEST_RING, {
+      token: link.token,
+      accountId: guest.accountId,
+      limits: deps().limits,
+      now: Date.now(),
+    });
+    if (joined.status !== 'joined' || !('card' in joined)) throw new Error(joined.status);
+    const given = await openCardFromLink(joined.wrappedKey ?? '', secret, id);
+    if (!given) throw new Error('the link did not open');
+    const m = await deviceOf(guest, await appKey());
+    const reply = await callAs(database, OPERATIONS, guest, {
+      op: 'card.key.mine',
+      household: owner.household,
+      card: id,
+      record: await wrapCardKeyring(m.key, given, { person: guest.personId, card: id }),
+    });
+    expect(reply.status).toBe(200);
+    await m.client.sync();
+    expect(await shops(m)).toEqual(['Given']);
   });
 });

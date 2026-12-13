@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Alert, Button, ConfirmDialog, EmptyState, Icon } from '@sovereignfs/ui';
 import { canChange } from '../actions/cards';
@@ -16,6 +15,7 @@ import styles from './CardScreen.module.css';
 import { CodeView } from './CodeView';
 import { useTitle } from './title';
 import { useWakeLock } from './wake-lock';
+import { useGo } from '../local/navigation';
 
 /**
  * **A card, full screen** (DESIGN.md §16.14, RFC 0007), at `/cards/<id>`: its code as large as the screen lets it be and the number in text beneath it, **the screen kept on** while it is shown
@@ -25,7 +25,7 @@ import { useWakeLock } from './wake-lock';
  */
 export function CardScreen({ id }: { id: string }) {
   const { client } = useLocal();
-  const router = useRouter();
+  const go = useGo();
   const view = useLocalQuery((db) => cardViewOf(db, id), [id]);
   const [editing, setEditing] = useState(false);
   const sharing = useQueryParam('share');
@@ -45,7 +45,7 @@ export function CardScreen({ id }: { id: string }) {
           heading="That card is not here"
           description="It may have been deleted, or it is not one you are on."
           action={
-            <Link href="/cards">
+            <Link prefetch={false} href="/cards">
               <Button variant="secondary" size="sm">
                 Back to your cards
               </Button>
@@ -73,7 +73,7 @@ export function CardScreen({ id }: { id: string }) {
     }
     // The device learns of it at once rather than at the next interval, and goes back to the cards.
     await client.sync().catch(() => undefined);
-    router.push('/cards');
+    go.push('/cards');
   }
 
   async function leave() {
@@ -93,13 +93,13 @@ export function CardScreen({ id }: { id: string }) {
     }
     // The card goes from this device at once rather than at the next interval, and so does the group if it was all they had of it.
     await client.sync().catch(() => undefined);
-    router.push('/cards');
+    go.push('/cards');
   }
 
   return (
     <div className={styles.page}>
       <div className={styles.bar}>
-        <Link href="/cards">
+        <Link prefetch={false} href="/cards">
           <Button variant="ghost" size="sm">
             <Icon name="chevron-left" size="sm" aria-hidden />
             <span>Cards</span>

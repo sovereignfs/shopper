@@ -33,12 +33,13 @@ describe('who is remembered on the device', () => {
 describe('leaving a device', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('takes from it everything kept for the account, the apps the launcher listed too, and nothing kept for another account', () => {
+  it('takes from it everything kept for the account, the apps the launcher listed too, and nothing kept for another account', async () => {
     const data: Record<string, string> = {
       'shopper.me': '{"id":"ada","name":"Ada","email":"ada@example.com"}',
       'shopper.keys': '{}',
       'shopper.encrypted.ada': '["h"]',
       'shopper.apps.ada': '[{"id":"tusk"}]',
+      'shopper.apps-asked.ada': '1',
       'shopper.apps.grace': '[{"id":"tusk"}]',
       'shopper.encrypted.grace': '["h"]',
     };
@@ -48,7 +49,7 @@ describe('leaving a device', () => {
         removeItem: (key: string) => void Reflect.deleteProperty(data, key),
       },
     });
-    forgetIdentity();
+    await forgetIdentity();
     expect(Object.keys(data).sort()).toEqual(['shopper.apps.grace', 'shopper.encrypted.grace']);
   });
 });

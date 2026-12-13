@@ -1,6 +1,6 @@
 'use client';
 
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -20,14 +20,14 @@ import { KINDS_IN_ORDER, KIND_LABELS, checkCard, guessKind } from '../cards/code
 import { type CodeKind, isCodeKind } from '../cards/kinds';
 import { MAX_NAME_LENGTH, isName } from '../catalog/name';
 import { LIST_SWATCHES } from '../lists/appearance';
+import { useKeys } from '../keys/keys';
 import { useLocal } from '../local/react';
 import styles from './CardForm.module.css';
 
 /**
  * **Adding a card, and changing one** (DESIGN.md §7.7, §16.14): a shop, a number and the kind of code it is, **checked as it is typed** (`checkCard`: a check digit added or refused, a
  * character the kind has not), and, for a QR code, what it holds; then a colour, an icon, the name on the card and a note. Typing is always a way: scanning (24.4) fills the same fields. **It
- * writes to the device at once** (`makeCard`, `changeCard`), with no network; a card is made in the person's own group, once it has moved to device encryption (a card is every field a ciphertext,
- * and the server refuses one before), which the form says instead of making a card that would wait for ever.
+ * writes to the device at once** (`makeCard`, `changeCard`), with no network; a card is made in the person's own group, whatever state that is in: every field of it is encrypted as it is sent.
  */
 export function CardForm({
   household,
@@ -49,7 +49,8 @@ export function CardForm({
   /** Told of the card that was made (its id) or changed. */
   onDone?: (id: string) => void;
 }) {
-  const { client, keysOf } = useLocal();
+  const { client } = useLocal();
+  const keys = useKeys();
   const [shop, setShop] = useState(card?.shop ?? '');
   const [number, setNumber] = useState(card?.number ?? initial?.number ?? '');
   const [kind, setKind] = useState<string>(card?.kind ?? initial?.kind ?? '');
@@ -67,30 +68,10 @@ export function CardForm({
   const [note, setNote] = useState(card?.note ?? '');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Whether the group has moved to device encryption, which a card needs (known once the device has heard the group's keys).
-  const [ready, setReady] = useState<boolean | null>(card ? true : null);
   const form = useRef<HTMLFormElement>(null);
-  // The group moves to device encryption while this is open (the device makes the move once its key
-  // and its working copy are both there), so the form asks again every second until it has, and the
-  // sentence about trying again in a moment comes true without a close and reopen.
-  useEffect(() => {
-    if (card) return;
-    let current = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const check = (): void => {
-      void keysOf(household).then((keys) => {
-        if (!current) return;
-        setReady(keys.encrypted);
-        if (!keys.encrypted) timer = setTimeout(check, 1000);
-      });
-    };
-    check();
-    return () => {
-      current = false;
-      if (timer !== undefined) clearTimeout(timer);
-    };
-  }, [card, household, keysOf]);
-
+  // A card is encrypted on the device (§7.7), so a new one needs an account that has a way to its key. A key that is only locked, or out of reach with no
+  // network, is no hindrance: the card waits on the device and is sent when the key opens.
+  const noKey = !card && keys.current.state === 'none';
   // The kind starts from what the number looks like, until the person chooses one.
   const shownKind = chosen ? kind : number.trim() === '' ? '' : guessKind(number);
   const effectiveKind = isCodeKind(shownKind) ? shownKind : '';
@@ -148,10 +129,10 @@ export function CardForm({
     // A header, not a title: a title is shown on a phone only, and on a desktop the close button would float over the body.
     <Dialog open onClose={onClose} size="md" header={title} aria-label={title}>
       <form ref={form} className={styles.form} onSubmit={(event) => void submit(event)}>
-        {ready === false ? (
+        {noKey ? (
           <Alert variant="info">
-            Cards can be kept once your lists are encrypted on this device, which happens when you
-            first open Shopper after signing up. Try again in a moment.
+            Cards are encrypted on this device, and this account has no encryption key here, so a
+            card cannot be added.
           </Alert>
         ) : null}
         <FormField label="Shop or brand">
@@ -267,7 +248,7 @@ export function CardForm({
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button type="submit" disabled={busy || ready === false}>
+          <Button type="submit" disabled={busy || noKey}>
             {card ? 'Save the card' : 'Add the card'}
           </Button>
         </div>

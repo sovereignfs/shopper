@@ -38,6 +38,7 @@ export type SyncOutcome =
   | { status: 'synced' }
   | { status: 'offline' }
   | { status: 'signed-out' }
+  | { status: 'core-check' }
   | { status: 'update-required' }
   | { status: 'rate-limited'; retryAfterMs: number }
   | { status: 'error' };
@@ -179,6 +180,7 @@ export class SyncClient {
       });
       if (result.kind === 'offline') return { status: 'offline' };
       if (result.kind === 'signed-out') return { status: 'signed-out' };
+      if (result.kind === 'core-check') return { status: 'core-check' };
       if (result.kind === 'update-required') return { status: 'update-required' };
       if (result.kind === 'rate-limited')
         return { status: 'rate-limited', retryAfterMs: result.retryAfterMs };

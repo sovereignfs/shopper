@@ -11,10 +11,13 @@ import {
 } from 'react';
 import { useToast } from '@sovereignfs/ui';
 import { authClient } from '../auth/client';
+import { forgetSignIn } from '../identity';
 import { SyncClient } from './client';
 import { type LocalDatabase, openLocal } from './db';
 import { DEFAULT_INTERVAL_MS, browserEnvironment, startSyncLoop } from './loop';
 import { onWake, registerBackgroundSync } from './background';
+import { goThroughCore } from './core-check';
+import { updateNow } from './update';
 import { refusalToast } from './describe';
 import { requestPersistence } from './persist';
 import { type Left, leaveDevice } from './signout';
@@ -79,6 +82,9 @@ export function LocalProvider({ accountId, children }: { accountId: string; chil
   const keys = useKeys();
   const appKeyRef = useRef<CryptoKey | undefined>(undefined);
   appKeyRef.current = keys.current.state === 'open' ? keys.current.key : undefined;
+  // A key that could not be opened for want of a server is tried again when the server answers.
+  const retryKeyRef = useRef(keys.retry);
+  retryKeyRef.current = keys.retry;
   const memoryRef = useRef<EncryptionMemory | null>(null);
   const moverRef = useRef<{ mover: Mover; db: LocalDatabase } | null>(null);
   // The move needs **both** the open key and the opened working copy, which arrive on their own
@@ -152,7 +158,7 @@ export function LocalProvider({ accountId, children }: { accountId: string; chil
       const made = new SyncClient({
         db,
         transport: encryptingTransport(
-          fetchTransport(),
+          fetchTransport(undefined, undefined, accountId),
           { appKey: () => appKeyRef.current },
           memory,
           // Where a row is, for its list's keys (RFC 0004, §8.3): its list as the server has it, which the transport follows through the outbox in order.
@@ -168,6 +174,13 @@ export function LocalProvider({ accountId, children }: { accountId: string; chil
           },
           // An Inventory item's starter entry as this device holds it (never changed once made): the name key of a change that gives its name back to the starter.
           async (id) => (await db.get('inventory_item', id))?.starterKey,
+          // The group's keyring, kept on the server before the first card of a group that has not moved is sent (§13.7).
+          async (household, record) => {
+            const answer = await callOperation({ op: 'household.key.mine', household, record });
+            return answer.ok
+              ? (answer.result as { record?: string } | undefined)?.record
+              : undefined;
+          },
         ),
         channel: channel ?? undefined,
       });
@@ -187,9 +200,14 @@ export function LocalProvider({ accountId, children }: { accountId: string; chil
         lockName: `shopper-sync-${accountId}`,
         environment: browserEnvironment(),
         interval: () => (fresh.current > 0 ? Math.min(intervalMs, FRESH_INTERVAL_MS) : intervalMs),
-        onOutcome: () => void learn(),
+        onOutcome: (outcome) => {
+          if (outcome.status === 'synced') retryKeyRef.current();
+          if (outcome.status === 'update-required') void updateNow();
+          void learn();
+        },
         // The session ended elsewhere: show sign-in, keep the outbox for the same account (§12.10).
-        onSignedOut: () => window.location.assign('/sign-in'),
+        onSignedOut: () => void forgetSignIn().then(() => window.location.assign('/sign-in')),
+        onCoreCheck: () => goThroughCore(accountId, storage()),
       });
       // A refused change has been taken back and kept (Couldn't sync); a toast says why, **a refused tick most of all**, since it was put back (§12.5).
       const unrefused = made.onRefused((refusals) => {

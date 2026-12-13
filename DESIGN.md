@@ -414,9 +414,12 @@ private (transport, membership, identity, documents), keeps those; moving a card
   and leaves. **Each card has its own keys** (§13.2), and a link to a card carries that card's keys and no other (§13.5). Leaving or being
   removed takes the card from the device. **Sharing a card shows nothing else of the person's,** and **sharing a list shares no card.**
 - **A card's people, invitations and deleting it are online operations** (`/api/ops`), as a list's are; its fields sync, offline as well.
-- **A card is only ever in a group that has moved** (§13.7): its keys are derived from the group's keyring, which a group the server still seals does not have, and the server never holds a
-  card's number in a form it can read. A card made in a group the server seals is **refused** (`unsupported`, not held, whichever form was sent), and a plain value for a card in a group that has
-  moved is held and never written. **Only the group's own account makes a card** (a person's cards are made in their own group, as their lists are); it is the card's Admin.
+- **A card is encrypted whether or not its group has moved** (§13.7): the server never holds a card's number in a form it can read, and takes a card
+  in no other form. Its keys are derived from the group's keyring. A group that has not moved, as one with a shared list cannot yet, gets that keyring
+  **when a card first needs it**: the account's device makes it and keeps it, wrapped under the app key, before the card is sent
+  (`household.key.mine`); its lists stay sealed by the server, and the move, when it comes, is made under the same keyring. Until the device can open
+  its key (with no network, say) the card waits on it, and nothing else waits for it. A card sent with no keyring kept is **refused** (`unsupported`).
+  **Only the group's own account makes a card** (a person's cards are made in their own group, as their lists are); it is the card's Admin.
 - **A person on a card only reaches the group by it** (`reaches`: on the group, or on one of its cards): their device syncs the group, and the pull hands them that card, its people and their own copy
   of its keys, and **nothing else of the group**, since every other statement of it is closed to someone on no list (`memberOf`). The group is not a place in their sidebar.
 - **Cards on a list:** a list's Admin links cards to the list (from the list's settings, among the cards they are on); shopping mode shows a card
@@ -846,7 +849,7 @@ was applied (with any fold, §12.4), what was refused and why, the groups the ac
   `SHOPPER_SYNC_INTERVAL_SECONDS`), and through Background Sync where there is one. One tab syncs at a time (Web Locks); the others
   see the store change (BroadcastChannel).
 - **Retrying is safe,** and a lost answer is only a retry. **A protocol version** travels with each request; a device too old is told to update, and
-  keeps its outbox.
+  keeps its outbox. It is 3: a page from before would show a card of a group that has not moved (§7.7) with nothing on it.
 
 ### 12.4 Conflicts
 
@@ -940,7 +943,8 @@ go after 90 days; a device whose cursor is older gets a fresh snapshot of that g
 As Tusk's §8.5 and Tally's §11.7: the first load pulls each group's snapshot in pages, the last-used list's group first and its lists before its
 trips; later loads paint from the device with no spinner, on any network; signing out deletes the device's database after trying to send the outbox,
 and warns if it cannot; a session that ended elsewhere (a password reset, core's logout) is found at the next sync, which shows sign-in and no data,
-and keeps the outbox for the same account.
+and keeps the outbox for the same account. The device names that account in each sync, so that a sign-in as someone else in the same browser is
+answered as signed out and never takes one account's outbox as another's.
 
 ## 13. Encryption
 
@@ -977,9 +981,10 @@ by a cryptographer or audited, and every place Shopper describes the feature say
   `localVault` from `/local-vault`) keeps the keys, unlocked at sign-in from the password, which never reaches the server (the browser sends the value
   it derives), and the recovery kit is shown by Shopper once after sign-up. Which it is follows from the instance's mode (§15.1), never from the viewport. `src/keys/` is one
   interface over both.
-- **A group has a keyring** (every epoch's key, 32 random bytes each), made in the browser of its account when it **moves** (§13.7), and kept by that
-  account alone, **wrapped under its app key** in `household_key` (WebCrypto's AES-GCM, `src/keys/household.ts`, until the SDK has a call, 16.15). The
-  pull hands it to the group's own account and to nobody else.
+- **A group has a keyring** (every epoch's key, 32 random bytes each), made in the browser of its account when it **moves**, or before that when a
+  card first needs it (§13.7), and kept by that account alone, **wrapped under its app key** in `household_key` (WebCrypto's AES-GCM,
+  `src/keys/household.ts`, until the SDK has a call, 16.15). The server keeps the first one it is given. The pull hands it to the group's own account
+  and to nobody else.
 - **A list's keyring is derived from its group's** (`deriveListKeyring`: each epoch's key through HKDF, `shopper:list-key:v1`, with the list's id), so
   the account's devices hold every list's keys with nothing more stored, and **one list's keyring opens nothing of another list's, nor gives back the
   group's**.
@@ -1048,7 +1053,11 @@ starter entry; the device derives the group's **Inventory keys** from the keyrin
 each item's name key (§13.3), from the starter entry's name for an override that keeps it; its categories that hold content (a name a person gave a starter, and their own) are
 encrypted the same way, for the group, with no name key, and the fourteen starter categories nobody named have nothing to move; **a group the server still seals has no list's copy of a category** (§8.3), so there is none to move; the server answers for every row, each value bound to the group and to its own row,
 each with a name key, in the same transaction. A device that finds an override of a starter entry it does not have, or two rows that come to one name key, does not move
-the group (it would be refused on every attempt) until a version that can. Lists shared after the move carry their keys in their links. **A group the server seals has no card** (§7.7), so there is none to move.
+the group (it would be refused on every attempt) until a version that can. Lists shared after the move carry their keys in their links.
+
+**A card does not wait for the move** (§7.7): it is encrypted from the start, so the move carries no card, and a link waiting to a card, which carries
+the card's keys and no others, does not hold the move back. A group that already has a keyring, made for its first card, **moves under that one**: the
+manifest hands it over, and a move made under any other is refused as stale, since the cards could not be opened under it.
 
 ## 14. Notices (phase 2)
 
@@ -1122,8 +1131,11 @@ preset in a store of its own (`shopper_auth`), its tables the package's. **An in
 - **An instance configured with both** (`SHOPPER_CORE_*` and `SHOPPER_AUTH_LOCAL=true`) **starts in suite mode** and logs, once at start-up, that its
   local sign-in is off and which setting to remove; nothing else changes, so an instance upgraded with both keeps running. Its password accounts
   cannot sign in while it is in suite mode; giving them a way across to core is a candidate (15.5), not designed.
-- A session that came from core is checked against it every hour, and signing out of one goes through core's sign-out, which decides what else it
-  ends.
+- **A session that came from core is checked against it once a week has passed since the last check** (`src/auth/core-check.ts`), and not before:
+  opening and using Shopper asks core nothing. Core ends sessions itself by its notices (a sign-out there, an account deleted), so the check is for a
+  notice that never arrived, **which can then leave a session standing for up to a week**. A page the server renders goes through core with
+  `prompt=none`; an account's route refuses a session that is due as `core_check`, and the device goes the same way, when it says it is online and no
+  more than once an hour. Signing out of such a session goes through core's sign-out, which decides what else it ends.
 - **A session lasts a week from when it was last renewed, and using Shopper renews it,** once a day at most, in the store and in the browser's cookie
   together: by a request that can answer with the cookie, the first of which is the sync every signed-in page begins with. **A page's render reads the
   session and renews nothing** (`src/auth/session.ts`), since it cannot send the cookie: renewed there, the store alone moved on, and an installed app,
@@ -1241,7 +1253,10 @@ The same routes on both; only what is drawn differs. Shopper adopts it first; Tu
   anything is there, shows as a mark on the avatar and an entry in its menu.
 - **The launcher** (`AppsLauncher`), **suite mode only:** the apps the person may open on the instance, from core's endpoint for them (`listMyApps`:
   name, description, icon and launch address from each app's launcher entry, for the person signed in, 16.23) through the SDK's `apps.list()` with
-  the person's token and no scope of its own; kept on the device so that it opens offline. Its icons are core's own address for each (`/api/branding/apps/<id>`), which core fetches from the app and checks as a picture, so they come from core alone (§21). Standalone, there is none.
+  the person's token and no scope of its own; kept on the device so that it opens offline. Its icons are core's own address for each
+  (`/api/branding/apps/<id>`), which core fetches from the app and checks as a picture, so they come from core alone (§21). Standalone, there is none.
+  **It is asked for when the launcher is opened, not as a page opens,** so that opening Shopper does not reach core: the launcher opens with what was
+  kept and draws the answer when it comes. A device with none to draw has no button to ask from, so it asks as a page opens, once a day at most.
 - **Sidebar** (`AppSidebar`, 16.21): **full, a rail of icons, or hidden**, with its toggle, remembered on the device per kind of page (the rules
   Shopper's `sidebar.ts` had). Its content is **two blocks** of `NavList`:
   1. **Home** (§16.4), **Inventory** (§16.8) and **Loyalty cards** (§16.14);
@@ -1409,9 +1424,16 @@ against what this design asks of it in the task that first uses it, and a gap go
   footer on a list, opening the add field (phase 2; until then the add field sits at the top of a list).
 - A list is full-width; its name keeps to one line, and an item's quantity and note sit under its name. Shopping mode hides the footer.
 - **Installable as a PWA,** with the suite's worker, `@sovereignfs/pwa`'s (17.2): it keeps the shell by allow-list and the one shell page, which holds
-  nothing of a person; with no network, every address is answered with the kept shell, which reads the device's store and shows a signed-in screen (a
-  list, shopping mode, Home, Inventory, the cards, recent trips) or says that the page needs a connection. **No data is ever in a cache;** it lives in
-  IndexedDB, named per account and deleted at sign-out. Background Sync (§12.3) is the package's too (`sync`, 16.12), under Shopper's tag.
+  nothing of a person.
+- **Once someone is signed in on the device, the app opens from the device.** Every signed-in address is answered with the kept shell at once, the
+  network not asked, and the shell reads the device's store; moving between its screens writes the address and asks for no page (`src/sw/source.ts`,
+  `src/local/navigation.tsx`). A connection that answers nothing, or an instance down behind its reverse proxy, costs only the sync. The server is
+  asked for what only it has: the sync, the key that opens it, Settings, sharing and signing in. A session that has ended is found by the sync, after
+  which the device shows nothing until the person signs in (§12.10). With no one signed in, a navigation goes to the network, and only a failed one is
+  answered with the shell. **No data is ever in a cache;** it lives in IndexedDB, named per account and deleted at sign-out. The worker is told only
+  that someone is signed in.
+- **A new version is taken as a page opens,** since the page comes from the old worker until then, and at once when the server says this one is too old
+  to sync. Background Sync (§12.3) is the package's too (`sync`, 16.12), under Shopper's tag.
 
 ### 16.12 What the plugin paid to learn
 
@@ -1620,7 +1642,7 @@ start (`src/auth/migrate.ts`); 0.2.x's `key_secret` and `password_derived` colum
 | `credential`       | As Tusk's: core refresh tokens under envelope encryption (§15.3)                                                                                                                                                                                                                                                                                                                                   |
 | `household_key`    | `household_id`, `person_id` (the key), `epoch`, `record` (the group's keyring wrapped under its account's app key), `created_at` (§13.2)                                                                                                                                                                                                                                                           |
 | `list_key`         | `list_id`, `person_id` (the key), `household_id`, `epoch`, `record` (the list's keyring wrapped under that person's app key), `created_at` (§13.2)                                                                                                                                                                                                                                                 |
-| `card`             | `id`, `household_id`, `sealed` (always empty: a card is only ever in a group that has moved), `encrypted` (shop, number, kind, code, icon, colour, holder, note), `position`, `deleted_at`, `seq`, `fseq`, `created_at` (§7.7)                                                                                                                                                                     |
+| `card`             | `id`, `household_id`, `sealed` (always empty: a card is encrypted whatever its group), `encrypted` (shop, number, kind, code, icon, colour, holder, note), `position`, `deleted_at`, `seq`, `fseq`, `created_at` (§7.7)                                                                                                                                                                            |
 | `list_card`        | `id` (made from the list's and the card's: one row a pair, `src/cards/links.ts`), `household_id`, `list_id`, `card_id`, `sealed` (always empty: a link holds nothing a person wrote), `encrypted` (always empty), `deleted_at` (an unlink), `seq`, `fseq`, `created_at` (§7.7)                                                                                                                     |
 | `card_member`      | `id`, `household_id`, `card_id`, `person_id` (unique with `card_id`), `role` (`admin`, `member`), `joined_at`, `left_at`, `seq`, as `list_member`                                                                                                                                                                                                                                                  |
 | `card_key`         | `card_id`, `person_id` (the key), `household_id`, `epoch`, `record` (the card's keyring wrapped under that person's app key), `created_at`, as `list_key`                                                                                                                                                                                                                                          |

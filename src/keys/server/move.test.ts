@@ -26,6 +26,8 @@ import {
   wrapKeyring,
 } from '../household';
 import { type Manifest, moveHousehold, moveInput, moveManifest } from './move';
+import { NOT_FOUND, callAs, joinList } from '../../access/test-support';
+import { OPERATIONS } from '../../households/ops';
 import { sealRow } from '../../crypto/sealed';
 
 const { leg } = testTarget();
@@ -193,8 +195,6 @@ async function answer(
   const inventoryRing = await deriveInventoryKeyring(ring, household);
   // A group the server seals has no copy of a category on a list (§8.3), so there is none to answer.
   rows.list_category = [];
-  // Nor a card (§7.7): a card is only ever made in a group that has moved.
-  rows.card = [];
   // A category's name is for the group too, under the same keys, with no name key (§8.3).
   rows.category = [];
   for (const row of manifest.rows.category) {
@@ -249,9 +249,9 @@ describe(`moving a household (${leg})`, () => {
     expect(manifest?.rows.item[0]?.fields.note).toBe(`barista ${MARKER}`);
     // Her Inventory, deleted or not, opened with the rest, each row for its group (it has no list) and with its starter entry.
     // Every synced table is moved: one added without its move (a person's own categories, step 5) fails here, and not in a browser, a group at a time. **A card linked to a list is the one
-    // that is not** (24.6): it names two ids and holds nothing a person wrote, so there is nothing of it to give keys.
+    // that is not** (24.6): it names two ids and holds nothing a person wrote, so there is nothing of it to give keys. A card (§7.7) is encrypted already.
     expect(Object.keys(manifest?.rows ?? {}).sort()).toEqual(
-      SYNCED_TABLES.filter((table) => table !== 'list_card').sort(),
+      SYNCED_TABLES.filter((table) => table !== 'list_card' && table !== 'card').sort(),
     );
     const inventory = manifest?.rows.inventory_item ?? [];
     expect(inventory.map((row) => row.id).sort()).toEqual(Object.values(INVENTORY).sort());
@@ -605,5 +605,71 @@ describe(`moving a household (${leg})`, () => {
     );
     // Moved once: not again.
     expect(await moveManifest(deps(), ada.household, ada.accountId)).toBeUndefined();
+  });
+
+  it('keeps one keyring for a group’s own account before the move, for its cards, and hands it to nobody else (§13.7)', async () => {
+    const nia = await somebody(database, 'Nia');
+    const key = await appKey();
+    const own = { person: nia.personId, household: nia.household };
+    const record = await wrapKeyring(key, newKeyring(), own);
+    const keep = (who: Someone, value: string) =>
+      callAs(database, OPERATIONS, who, {
+        op: 'household.key.mine',
+        household: nia.household,
+        record: value,
+      });
+    const stood = { status: 200, body: { ok: true, result: { record } } };
+    // Someone on one of her lists is not the group's account, and neither is a stranger.
+    await joinList(database, nia.household, nia.list, grace);
+    expect(await keep(grace, record)).toEqual(NOT_FOUND);
+    expect(await keep(ada, record)).toEqual(NOT_FOUND);
+    expect(await keep(nia, record)).toMatchObject(stood);
+    // The one there stands: a device that made another is handed it.
+    expect(await keep(nia, await wrapKeyring(key, newKeyring(), own))).toMatchObject(stood);
+  });
+
+  it('is made under the keyring the group has already, and no other, and a card and its waiting link are left as they are (§13.7)', async () => {
+    const omar = await somebody(database, 'Omar');
+    const key = await appKey();
+    const ring = newKeyring();
+    const record = await wrapKeyring(key, ring, {
+      person: omar.personId,
+      household: omar.household,
+    });
+    await dbRun(
+      database,
+      sql`INSERT INTO ${appTable(database, 'household_key')} (household_id, person_id, epoch, record, created_at) VALUES (${omar.household}, ${omar.personId}, 1, ${record}, 1)`,
+    );
+    const card = crypto.randomUUID();
+    await dbRun(
+      database,
+      sql`INSERT INTO ${appTable(database, 'card')} (id, household_id, sealed, encrypted, position, created_at, seq, fseq) VALUES (${card}, ${omar.household}, '', '{"shop":"e2.kept"}', 'a1', 1, 1, '{}')`,
+    );
+    await dbRun(
+      database,
+      sql`INSERT INTO ${appTable(database, 'invitation')} (id, household_id, card_id, token_hash, created_by, created_at, expires_at) VALUES (${crypto.randomUUID()}, ${omar.household}, ${card}, ${crypto.randomUUID()}, ${omar.personId}, 1, ${Date.now() + 60_000})`,
+    );
+    const manifest = await moveManifest(deps(), omar.household, omar.accountId);
+    expect(manifest?.keyring).toBe(record);
+    if (!manifest) return;
+    const move = async (input: unknown) =>
+      moveHousehold(deps(), omar.household, omar.accountId, moveInput.parse(input));
+    // Made under a keyring of its own, as a shell from before would: nothing changes, since the card could not be opened under it.
+    const other = await answer(newKeyring(), omar.household, manifest, key);
+    expect(await move(other)).toEqual({ ok: false, why: 'stale' });
+    const sent = await answer(ring, omar.household, manifest, key);
+    expect(await move({ ...sent, keyring: record })).toMatchObject({ ok: true });
+    expect(
+      await dbGet(
+        database,
+        sql`SELECT encrypted, seq FROM ${appTable(database, 'card')} WHERE id = ${card}`,
+      ),
+    ).toMatchObject({ encrypted: '{"shop":"e2.kept"}' });
+    expect(
+      await dbAll(
+        database,
+        sql`SELECT record FROM ${appTable(database, 'household_key')} WHERE household_id = ${omar.household}`,
+      ),
+    ).toEqual([{ record }]);
   });
 });

@@ -33,11 +33,16 @@ export function CardsScreen() {
         <h1 className={styles.title}>Loyalty cards</h1>
         {data.household ? (
           <div className={styles.buttons}>
-            <Button size="sm" variant="secondary" onClick={() => setScanning(true)}>
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label="Scan card"
+              onClick={() => setScanning(true)}
+            >
               <Icon name="scan-barcode" size="sm" aria-hidden />
               <span className={styles.label}>Scan card</span>
             </Button>
-            <Button size="sm" onClick={() => setForm({})}>
+            <Button size="sm" aria-label="Add card" onClick={() => setForm({})}>
               <Icon name="plus" size="sm" aria-hidden />
               <span className={styles.label}>Add card</span>
             </Button>
@@ -93,7 +98,7 @@ function Grid({ heading, views }: { heading: string; views: readonly CardView[] 
       <ul className={styles.grid}>
         {views.map(({ card, by }) => (
           <li key={card.id}>
-            <Link className={styles.tile} href={`/cards/${card.id}`}>
+            <Link prefetch={false} className={styles.tile} href={`/cards/${card.id}`}>
               <CardGlyph card={card} size="lg" />
               <span className={styles.shop}>{card.shop}</span>
               {by ? <span className={styles.meta}>From {by}</span> : null}

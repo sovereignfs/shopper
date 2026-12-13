@@ -3,7 +3,7 @@
 import { DndContext, type DragEndEvent, closestCenter } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
   Button,
@@ -46,6 +46,7 @@ import { shopEntry } from './shop-entry';
 import { useTitle } from './title';
 import { useUndo } from './Undo';
 import { useAdder, useInventoryEntries } from './useAdder';
+import { useGo } from '../local/navigation';
 
 /**
  * A list, from the device (DESIGN.md §16.5): its name and a menu, the open items **by aisle** (or in the order added), each a row that ticks as a whole,
@@ -60,7 +61,7 @@ const env = (): Env => ({ now: Date.now(), newId: () => crypto.randomUUID() });
 /** How the list is ordered: the address's `?view=added`, else what this device chose last, else by aisle. A choice is a thing about this screen and is kept here. */
 function useView(): [View, (view: View) => void] {
   const params = useSearchParams();
-  const router = useRouter();
+  const go = useGo();
   const pathname = usePathname();
   const [stored, setStored] = useState<View | null>(() => readView(window.localStorage));
   const param = params.get('view');
@@ -71,7 +72,7 @@ function useView(): [View, (view: View) => void] {
     (next) => {
       setStored(next);
       writeView(window.localStorage, next);
-      router.replace(next === 'added' ? `${pathname}?view=added` : pathname);
+      go.replace(next === 'added' ? `${pathname}?view=added` : pathname);
     },
   ];
 }
@@ -92,7 +93,11 @@ export function ListScreen({ id }: { id: string }) {
         icon="list-todo"
         heading="That list is not here"
         description="It may have been deleted, or it is not one of yours."
-        action={<Link href="/">Back to your lists</Link>}
+        action={
+          <Link prefetch={false} href="/">
+            Back to your lists
+          </Link>
+        }
       />
     ) : (
       <div className={styles.page} aria-busy="true" />
@@ -109,7 +114,7 @@ function Loaded({ data }: { data: Found }) {
   const sharing = useQueryParam('share');
   // The list's settings are a dialog at `?settings=<section>` (an empty value is the dialog with no section chosen), so Back closes it and a link opens it.
   const settings = useQueryParam('settings');
-  const router = useRouter();
+  const go = useGo();
   const pathname = usePathname();
   const { list, items, categories, me } = data;
   // A swipe goes to the list beside this one in the drawer's order, read from the device when it is made.
@@ -118,7 +123,7 @@ function Loaded({ data }: { data: Found }) {
     void placesOf(client.db).then((places) => {
       const ids = places.flatMap((place) => place.lists.map((each) => each.list.id));
       const next = listBeside(ids, list.id, direction);
-      if (next) router.push(`/l/${next}`);
+      if (next) go.push(`/l/${next}`);
     });
   });
   /**
@@ -128,7 +133,7 @@ function Loaded({ data }: { data: Found }) {
   const openSettings = (section: string) =>
     pathname === `/l/${list.id}`
       ? settings.open(section)
-      : router.push(`/l/${list.id}?settings=${section}`);
+      : go.push(`/l/${list.id}?settings=${section}`);
   useTitle(settings.value === null ? [list.name] : ['Settings', list.name]);
   const open = openItems(items);
   const bought = boughtItems(items);
@@ -246,7 +251,7 @@ function Header({
   clear: () => void;
 }) {
   const [menu, setMenu] = useState(false);
-  const router = useRouter();
+  const go = useGo();
   return (
     <header className={styles.header}>
       <ListGlyph list={appearance} size="lg" />
@@ -258,7 +263,7 @@ function Header({
             size="sm"
             onClick={() => {
               shopEntry.setFromList(true);
-              router.push(`/shop?h=${householdId}&l=${id}`);
+              go.push(`/shop?h=${householdId}&l=${id}`);
             }}
           >
             <Icon name="shopping-cart" size="sm" aria-hidden />

@@ -117,9 +117,14 @@ test('after a signed-in tour the cache holds the shell, the build’s files and 
   );
   const held = await kept(page);
   expect(held.length).toBeGreaterThan(2);
-  expect(held.every((entry) => entry.cache.startsWith('shopper-shell-'))).toBe(true);
-  expect(held.map((entry) => entry.path).filter((path) => !ALLOWED.test(path))).toEqual([]);
-  expect(held.map((entry) => entry.path)).toContain('/shell');
+  // Beside the shell’s cache there is only the mark that someone is signed in on this device, which is empty and does not say who.
+  expect(held.filter((entry) => !entry.cache.startsWith('shopper-shell-'))).toEqual([
+    { cache: 'shopper-signed-in', path: '/__signed-in' },
+  ]);
+  expect(await page.evaluate(async () => (await caches.match('/__signed-in'))?.text())).toBe('');
+  const shell = held.filter((entry) => entry.cache.startsWith('shopper-shell-'));
+  expect(shell.map((entry) => entry.path).filter((path) => !ALLOWED.test(path))).toEqual([]);
+  expect(shell.map((entry) => entry.path)).toContain('/shell');
 });
 
 test('with no network a page says that it needs one, and shows nothing of the person', async ({
