@@ -7,8 +7,11 @@ import { isId } from '../actions/format';
  * and one answer carrying what was applied or refused, the account's current households, and what changed since each cursor. A **version** travels with every
  * request: a device that is too old is told to update, and keeps its outbox.
  */
-/** 2: content can travel encrypted (RFC 0001), so a page from before is told to update rather than send it in plain text to a household that moved. */
-export const PROTOCOL = 2;
+/**
+ * 2: content can travel encrypted (RFC 0001), so a page from before is told to update rather than send it in plain text to a household that moved. 3: a
+ * card travels encrypted in a group that has not moved too (§7.7), which a page from before would take as a card with nothing on it, and keep so.
+ */
+export const PROTOCOL = 3;
 
 /** The header a device names its account in, so that a sign-in as someone else in the same browser never takes one account's outbox as another's. */
 export const ACCOUNT_HEADER = 'x-shopper-account';

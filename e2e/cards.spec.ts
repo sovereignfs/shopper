@@ -1,8 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 import {
+  PASSWORD,
   PHONE,
   accountOf,
+  anotherDevice,
   deviceRows,
+  fillSignUp,
+  keepKit,
+  makeLink,
+  newEmail,
   offline,
   online,
   recordViolations,
@@ -14,8 +20,8 @@ import {
 /**
  * Loyalty cards in a browser (task 24.3, RFC 0007, DESIGN.md §16.14): `/cards` is in the sidebar and the phone's footer; a card is added by typing its number and choosing its kind (checked as it
  * is typed: a check digit is added or refused), each kind shows a code, a card opens full screen with its number in text beneath it and the screen kept on, it is all read from the device so it opens
- * with no network, and its Admin changes it and deletes it (an online operation that asks first). A card is only kept once the group has moved to device encryption, which a new account's does
- * at its first load.
+ * with no network, and its Admin changes it and deletes it (an online operation that asks first). A card is encrypted on the device whether or not the group has moved to device encryption,
+ * which a new account's does at its first load and a group with a shared list cannot yet.
  */
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Shopper' });
 const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Loyalty cards' });
@@ -39,7 +45,7 @@ async function open(page: Page, baseURL: string | undefined) {
   await sidebar(page).getByRole('link', { name: 'Loyalty cards' }).click();
   await expect(page).toHaveURL('/cards');
   await expect(heading(page)).toBeVisible({ timeout: 30_000 });
-  // A card is made in a group that has moved to device encryption, which a new account's does at its first load.
+  // Most tests are of a group that has moved to device encryption, which a new account's does at its first load.
   await waitMoved(page, baseURL ?? '');
 }
 
@@ -246,14 +252,15 @@ test.describe('a new account, before its move to device encryption', () => {
   // a service worker controls: the move finished at once there, and the form was rightly enabled.
   test.use({ serviceWorkers: 'block' });
 
-  test('the card form waits for the group to move even when the key opens while the working copy is still opening, and enables itself as the move completes', async ({
+  test('a card is added before the group has moved, and the move still comes when the key opens while the working copy is still opening, leaving the card as it was', async ({
     page,
+    baseURL,
   }) => {
     test.slow();
     // The move to device encryption needs both the open key and the opened working copy. Delay the
     // working copy's open (only the account's own database, never the SDK's vault store) so the key
-    // is certainly open first — the race that once left the group plain for ever and the form
-    // disabled for good. And delay the move's answer, so the form is certainly open before it ends.
+    // is certainly open first — the race that once left the group plain for ever. And delay the
+    // move's answer, so the card is certainly added before it ends.
     await page.addInitScript(() => {
       const realOpen = IDBFactory.prototype.open;
       IDBFactory.prototype.open = function (name, version) {
@@ -298,15 +305,66 @@ test.describe('a new account, before its move to device encryption', () => {
     await dialog.getByLabel('Shop or brand').fill('Tesco');
     await dialog.getByLabel('Number', { exact: true }).fill('590123412345');
     await dialog.getByLabel('Kind of code').selectOption({ label: 'EAN-13' });
+    // Nothing to wait for, with the move still ten seconds off: the card is encrypted under keys of the person's own, which the move then uses.
     const submit = dialog.getByRole('button', { name: 'Add the card' });
-    // Until the move lands the form says so and holds the button, but the person types on.
-    await expect(submit).toBeDisabled();
-    // The waiting sentence is an info alert, which @sovereignfs/ui gives the `status` role (only an error one is `alert`).
-    await expect(dialog.getByRole('status')).toContainText('encrypted on this device');
-    // When the move completes the form notices by itself: no close, no reload. Then it adds.
-    await expect(submit).toBeEnabled({ timeout: 30_000 });
+    await expect(submit).toBeEnabled({ timeout: 2_000 });
     await submit.click();
     await expect(page.getByRole('link', { name: /Tesco/ })).toBeVisible();
+    await waitMoved(page, baseURL ?? '');
+    await page.reload();
+    await expect(page.getByRole('link', { name: /Tesco/ })).toBeVisible({ timeout: 30_000 });
+  });
+
+  test('with a list shared before the move, which holds the move back for good, a card is still added, kept on the server and opened on the person’s other device', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    test.slow();
+    const base = baseURL ?? '';
+    // The move is kept from happening while the list is shared, as it is for a list shared before the account's device had its key.
+    let held = true;
+    await page.route('**/api/keys/move*', (route) => (held ? route.abort() : route.fallback()));
+    const email = await signUp(page);
+    const link = await makeLink(page, base);
+    const grace = await anotherDevice(browser, base);
+    await grace.page.goto(link.path);
+    await grace.page.getByRole('link', { name: 'create an account' }).click();
+    await fillSignUp(grace.page, { name: 'Grace', email: newEmail('grace'), password: PASSWORD });
+    await grace.page.getByRole('button', { name: 'Create account' }).click();
+    await keepKit(grace.page);
+    await grace.page.getByRole('button', { name: 'Join' }).click();
+    await expect(sidebar(grace.page).getByText('Shared with me')).toBeVisible({ timeout: 30_000 });
+    await grace.context.close();
+    held = false;
+
+    await page.goto('/cards');
+    await expect(heading(page)).toBeVisible({ timeout: 30_000 });
+    await addCard(page, { shop: 'Tesco', number: '590123412345', kind: 'EAN-13' });
+    await expect(page.getByRole('link', { name: /Tesco/ })).toBeVisible();
+
+    // The server has it, and the group is as sealed as it was.
+    const onServer = async () => {
+      const reply = await page.request.post(`${base}/api/sync`, {
+        headers: { origin: base, 'content-type': 'application/json' },
+        data: { version: 3, outbox: [], cursors: {} },
+      });
+      const body = (await reply.json()) as {
+        households: { encryption: { state: string }; cards: { encrypted?: object }[] }[];
+      };
+      return body.households.map((h) => [h.encryption.state, h.cards.length]);
+    };
+    await expect.poll(onServer, { timeout: 30_000 }).toEqual([['plain', 1]]);
+
+    const other = await anotherDevice(browser, base);
+    await other.page.goto('/sign-in');
+    await other.page.getByLabel('Email').fill(email);
+    await other.page.getByLabel('Password').fill(PASSWORD);
+    await other.page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(other.page).toHaveURL('/');
+    await other.page.goto('/cards');
+    await expect(other.page.getByRole('link', { name: /Tesco/ })).toBeVisible({ timeout: 30_000 });
+    await other.context.close();
   });
 });
 

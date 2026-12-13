@@ -12,7 +12,7 @@ import { leaveHousehold, removeMember } from './member-ops';
 import { createCardInvite, deleteCard, listCardInvites, revokeCardInvite } from './card-ops';
 import { leaveCard, removeCardMember } from './card-member-ops';
 import { deleteList } from './list-ops';
-import { keepCardKeys, keepListKeys } from '../keys/server/key-ops';
+import { keepCardKeys, keepGroupKeys, keepListKeys } from '../keys/server/key-ops';
 
 /**
  * **The online operations** (DESIGN.md §12.8): households, membership, roles, invitations and moving a list are decided by the server at once, never queued
@@ -59,6 +59,7 @@ export const OPERATIONS: readonly Operation[] = [
   leaveCard,
   removeCardMember,
   keepCardKeys,
+  keepGroupKeys,
   createInvite,
   revokeInvite,
   listInvites,

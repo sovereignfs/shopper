@@ -26,8 +26,8 @@ import { pullHousehold } from './pull';
 
 /**
  * A loyalty card on the server (task 24.2, DESIGN.md §7.7, RFC 0007), in a group that has moved: **every field a ciphertext under the card's own keys**, made by the group's own account, its
- * maker its Admin, **changed and deleted by its Admin alone**, read by its people and by **no one else, whatever else they are on in the group**; refused in a group the server still seals,
- * and never held, and a plain value refused in a group that has moved. A person on a card only reaches the group by it and is handed that card, its people and the keys they hold, and nothing
+ * maker its Admin, **changed and deleted by its Admin alone**, read by its people and by **no one else, whatever else they are on in the group**; taken as ciphertext in a group the server still
+ * seals too, once its keyring is kept, and a plain value never written. A person on a card only reaches the group by it and is handed that card, its people and the keys they hold, and nothing
  * else of the group. The marker is a word that must be in no row of any table in plain text.
  */
 const { leg } = testTarget();
@@ -185,41 +185,54 @@ describe(`a card on the server (${leg})`, () => {
     expect(await everyRow()).not.toContain(MARKER);
   });
 
-  it('is refused in a group the server still seals, in either form, and not held', async () => {
+  it('is taken in a group the server still seals once that group’s keyring is kept, as ciphertext and in no other form, and the lists stay sealed (§13.7)', async () => {
     const sealed = lin.household;
     const card = crypto.randomUUID();
-    const sentEncrypted = await applyMutation(
-      deps(),
-      lin.accountId,
-      mutation(sealed, [await make(card)]),
+    const byLin = (changes: Mutation['changes'][number][]) =>
+      applyMutation(deps(), lin.accountId, mutation(sealed, changes));
+    const plain = {
+      table: 'card' as const,
+      id: crypto.randomUUID(),
+      create: true as const,
+      fields: { shop: 'Tesco', number: '1', kind: 'qr', code: 'x', position: 'a1', createdAt: 1 },
+    };
+    const stored = () =>
+      dbGet<{ sealed: string; encrypted: string }>(
+        database,
+        sql`SELECT sealed, encrypted FROM ${appTable(database, 'card')} WHERE household_id = ${sealed}`,
+      );
+    // With no keyring kept, nothing could open it: refused, and nothing written.
+    expect(refusal(await byLin([await make(card)]))).toBe('unsupported');
+    expect(refusal(await byLin([plain]))).toBe('invalid');
+    expect(await stored()).toBeUndefined();
+
+    const keyring = `hk1.${'A'.repeat(12)}.${'B'.repeat(40)}`;
+    await dbRun(
+      database,
+      sql`INSERT INTO ${appTable(database, 'household_key')} (household_id, person_id, epoch, record, created_at) VALUES (${sealed}, ${lin.personId}, 1, ${keyring}, 1)`,
     );
-    expect(refusal(sentEncrypted)).toBe('unsupported');
-    const sentPlain = await applyMutation(
-      deps(),
-      lin.accountId,
-      mutation(sealed, [
-        {
-          table: 'card',
-          id: crypto.randomUUID(),
-          create: true,
-          fields: {
-            shop: 'Tesco',
-            number: '1',
-            kind: 'qr',
-            code: 'x',
-            position: 'a1',
-            createdAt: 1,
-          },
-        },
-      ]),
-    );
-    expect(refusal(sentPlain)).toBe('unsupported');
+    applied(await byLin([await make(card)]));
+    applied(await byLin([edit(card, { holder: await cipher(card, card, 'holder', 'Lin L') })]));
+    expect((await stored())?.sealed).toBe('');
+    expect((await stored())?.encrypted).toContain('"holder":"e2.');
+    // A plain value is still taken nowhere.
+    expect(refusal(await byLin([plain]))).toBe('invalid');
+    expect(refusal(await byLin([edit(card, { holder: 'Lin L' })]))).toBe('invalid');
+
+    // Handed back as ciphertext, with the keyring, by a group that is as sealed as it was.
+    const mine = await pullHousehold(database, TEST_RING, lin.accountId, sealed, 0);
+    expect(mine?.encryption).toMatchObject({ state: 'plain', keyring });
+    const row = mine?.cards?.[0] as { shop: string; encrypted?: Record<string, string> };
+    expect(row.shop).toBe('');
+    expect(row.encrypted?.shop).toMatch(FIELD_VALUE);
+    // Its lists take plain values still, sealed by the server.
+    applied(await byLin([{ table: 'list', id: lin.list, fields: { name: 'Corner shop' } }]));
     expect(
       await dbGet(
         database,
-        sql`SELECT id FROM ${appTable(database, 'card')} WHERE household_id = ${sealed}`,
+        sql`SELECT id FROM ${appTable(database, 'list')} WHERE id = ${lin.list} AND encrypted IS NULL AND sealed <> ''`,
       ),
-    ).toBeUndefined();
+    ).toBeDefined();
   });
 
   it('is bound to its own keys: a value made for another card is refused, and one card’s keys open nothing of another’s', async () => {

@@ -10,6 +10,7 @@ import {
   listNameKey,
   newKeyring,
   sealField,
+  unwrapKeyring,
   wrapKeyring,
 } from './household';
 
@@ -64,7 +65,12 @@ export class Mover {
     household: string,
     appKey: CryptoKey,
   ): Promise<'moved' | 'cannot' | 'later'> {
-    let manifest: { seq: number; person: string; rows: Record<SyncedTable, ManifestRow[]> };
+    let manifest: {
+      seq: number;
+      person: string;
+      keyring?: string | null;
+      rows: Record<SyncedTable, ManifestRow[]>;
+    };
     try {
       const reply = await this.fetcher(`/api/keys/move?household=${household}`, {
         credentials: 'same-origin',
@@ -76,7 +82,13 @@ export class Mover {
     } catch {
       return 'later';
     }
-    const ring = newKeyring();
+    // A group that has a keyring already, kept when a card first needed it (§13.7), is moved under that one and no other: its cards are under it.
+    const bound = { person: manifest.person, household };
+    const kept = manifest.keyring
+      ? await unwrapKeyring(appKey, manifest.keyring, bound)
+      : undefined;
+    if (manifest.keyring && !kept) return 'cannot';
+    const ring = kept ?? newKeyring();
     const lists = new Map<string, Keyring>();
     const listRing = async (list: string) => {
       const known = lists.get(list);
@@ -139,7 +151,7 @@ export class Mover {
         });
       }
     }
-    const keyring = await wrapKeyring(appKey, ring, { person: manifest.person, household });
+    const keyring = manifest.keyring ?? (await wrapKeyring(appKey, ring, bound));
     try {
       const reply = await this.fetcher('/api/keys/move', {
         method: 'POST',

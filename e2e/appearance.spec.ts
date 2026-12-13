@@ -55,7 +55,7 @@ test('a list has the defaults until it is given an icon and a colour, and then t
       async () => {
         const reply = await page.request.post(`${base}/api/sync`, {
           headers: { origin: base, 'content-type': 'application/json' },
-          data: { version: 2, outbox: [], cursors: {} },
+          data: { version: 3, outbox: [], cursors: {} },
         });
         const text = await reply.text();
         const body = JSON.parse(text) as {

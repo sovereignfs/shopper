@@ -184,7 +184,8 @@ export async function personRecords(
           plain.category?.push({ ...rest, content: {} });
           continue;
         }
-        if (moved) encrypted[table]?.push({ ...rest, content: parse(cipher) });
+        // A card is a ciphertext whatever its group (§7.7).
+        if (moved || table === 'card') encrypted[table]?.push({ ...rest, content: parse(cipher) });
         else
           plain[table]?.push({
             ...rest,
@@ -195,46 +196,45 @@ export async function personRecords(
           });
       }
     }
-    if (moved) {
-      const key = await dbGet<{ epoch: number; record: string }>(
-        database,
-        sql`SELECT epoch, record FROM ${appTable(database, 'household_key')} WHERE household_id = ${household.id} AND person_id = ${person.id}`,
-      );
-      if (key)
-        encrypted.household_key?.push({
-          household: household.id,
-          epoch: Number(key.epoch),
-          record: key.record,
-        });
-      // Their own copies of the keys of lists shared with them (RFC 0004), of lists they are on now.
-      const listKeys = await dbAll<{ list_id: string; epoch: number; record: string }>(
-        database,
-        sql`SELECT k.list_id, k.epoch, k.record FROM ${appTable(database, 'list_key')} k
-            WHERE k.household_id = ${household.id} AND k.person_id = ${person.id} AND ${onList(database, sql`k.list_id`, accountId)}
-            ORDER BY k.list_id`,
-      );
-      for (const each of listKeys)
-        encrypted.list_key?.push({
-          household: household.id,
-          list: each.list_id,
-          epoch: Number(each.epoch),
-          record: each.record,
-        });
-      // Their own copies of the keys of the cards they are on (RFC 0007).
-      const cardKeys = await dbAll<{ card_id: string; epoch: number; record: string }>(
-        database,
-        sql`SELECT k.card_id, k.epoch, k.record FROM ${appTable(database, 'card_key')} k
-            WHERE k.household_id = ${household.id} AND k.person_id = ${person.id} AND ${onCard(database, sql`k.card_id`, accountId)}
-            ORDER BY k.card_id`,
-      );
-      for (const each of cardKeys)
-        encrypted.card_key?.push({
-          household: household.id,
-          card: each.card_id,
-          epoch: Number(each.epoch),
-          record: each.record,
-        });
-    }
+    // The person's keys, wherever there are any: a group the server still seals has its keyring once a card needed it (§13.7).
+    const key = await dbGet<{ epoch: number; record: string }>(
+      database,
+      sql`SELECT epoch, record FROM ${appTable(database, 'household_key')} WHERE household_id = ${household.id} AND person_id = ${person.id}`,
+    );
+    if (key)
+      encrypted.household_key?.push({
+        household: household.id,
+        epoch: Number(key.epoch),
+        record: key.record,
+      });
+    // Their own copies of the keys of lists shared with them (RFC 0004), of lists they are on now.
+    const listKeys = await dbAll<{ list_id: string; epoch: number; record: string }>(
+      database,
+      sql`SELECT k.list_id, k.epoch, k.record FROM ${appTable(database, 'list_key')} k
+          WHERE k.household_id = ${household.id} AND k.person_id = ${person.id} AND ${onList(database, sql`k.list_id`, accountId)}
+          ORDER BY k.list_id`,
+    );
+    for (const each of listKeys)
+      encrypted.list_key?.push({
+        household: household.id,
+        list: each.list_id,
+        epoch: Number(each.epoch),
+        record: each.record,
+      });
+    // Their own copies of the keys of the cards they are on (RFC 0007).
+    const cardKeys = await dbAll<{ card_id: string; epoch: number; record: string }>(
+      database,
+      sql`SELECT k.card_id, k.epoch, k.record FROM ${appTable(database, 'card_key')} k
+          WHERE k.household_id = ${household.id} AND k.person_id = ${person.id} AND ${onCard(database, sql`k.card_id`, accountId)}
+          ORDER BY k.card_id`,
+    );
+    for (const each of cardKeys)
+      encrypted.card_key?.push({
+        household: household.id,
+        card: each.card_id,
+        epoch: Number(each.epoch),
+        record: each.record,
+      });
   }
   for (const [kind, records] of Object.entries(plain))
     if (records.length > 0) out.push({ kind, records, endToEnd: false });

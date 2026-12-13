@@ -360,7 +360,7 @@ export async function serverItems(
 > {
   const reply = await page.request.post('/api/sync', {
     headers: { origin: baseURL, 'content-type': 'application/json' },
-    data: { version: 2, outbox: [], cursors: {} },
+    data: { version: 3, outbox: [], cursors: {} },
   });
   const body = (await reply.json()) as {
     households: { items: { id: string; name: string; note: string | null }[] }[];
@@ -421,7 +421,7 @@ export async function waitMoved(page: Page, baseURL: string): Promise<void> {
       async () => {
         const reply = await page.request.post(`${baseURL}/api/sync`, {
           headers: { origin: baseURL, 'content-type': 'application/json' },
-          data: { version: 2, outbox: [], cursors: {} },
+          data: { version: 3, outbox: [], cursors: {} },
         });
         const body = (await reply.json()) as { households?: { encryption?: { state: string } }[] };
         return (

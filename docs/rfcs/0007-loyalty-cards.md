@@ -79,6 +79,10 @@ first block has **Loyalty cards**; on a phone it is the footer's right icon.
 
 3. **A card is only ever in a group that has moved:** its keys are derived from the group's keyring, which a group the server seals has none of, so the server refuses a card there (not held) and a
    device keeps cards for once its group has moved. Nothing of a card is ever sealed by the server. DESIGN.md §7.7 and §13.7 say it.
+   **Changed (2026-12-13): a card no longer waits for the move.** A group with a shared list or an unused link does not move, so its account could
+   keep no card at all. A card is now encrypted whatever its group's state; a group that has not moved gets its keyring when a card first needs it,
+   its lists stay sealed by the server, and the move is later made under that keyring. Nothing of a card is sealed by the server, as before. DESIGN.md
+   §7.7 and §13.7 say it.
 4. **Only the group's own account makes a card,** as only it makes a list; it is the card's Admin, and a Member of a card changes nothing of it. A person given a card by a link never makes cards in
    the group they are given it from.
 5. **Someone on a card only reaches the group by it:** their device syncs the group and is handed that card, its people and their own copy of its keys, and nothing else of the group; the group is not

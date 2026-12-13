@@ -174,6 +174,13 @@ export function LocalProvider({ accountId, children }: { accountId: string; chil
           },
           // An Inventory item's starter entry as this device holds it (never changed once made): the name key of a change that gives its name back to the starter.
           async (id) => (await db.get('inventory_item', id))?.starterKey,
+          // The group's keyring, kept on the server before the first card of a group that has not moved is sent (§13.7).
+          async (household, record) => {
+            const answer = await callOperation({ op: 'household.key.mine', household, record });
+            return answer.ok
+              ? (answer.result as { record?: string } | undefined)?.record
+              : undefined;
+          },
         ),
         channel: channel ?? undefined,
       });

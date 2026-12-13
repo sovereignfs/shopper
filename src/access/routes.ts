@@ -243,6 +243,12 @@ export const ACCESS: readonly Access[] = [
   },
   {
     kind: 'operation',
+    address: 'household.key.mine',
+    who: 'admin',
+    note: 'The group’s own account keeps its keyring, wrapped under its app key, when a card needs it before the group has moved (§13.7): the one already there stands. Anyone else, a person on one of its lists included, reads as not found.',
+  },
+  {
+    kind: 'operation',
     address: 'card.key.mine',
     who: 'member',
     note: 'Someone on a card keeps their own copy of its keys, wrapped under their app key: only their own row, only for a card they are on, in the statement; an outsider and a person on a list of its group read as not found.',

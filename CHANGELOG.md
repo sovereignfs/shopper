@@ -17,6 +17,9 @@ titled `Release vX.Y.Z` is refused without it (RELEASING.md).
   a gateway in front of the instance answers with an error.
 - A request that gets no answer is given up after a while, so that syncing starts again when the signal is back.
 - On a phone, _Scan card_ and _Add card_ are icon buttons at the right of the Loyalty cards title, no longer stacked one above the other.
+- **You can add a loyalty card while one of your lists is shared.** _Add the card_ stayed greyed out for anyone who had shared a list, or left a link
+  to one unused, before their lists were encrypted on the device. A card is now encrypted on your device in every case; your shared lists stay as they
+  are. Other devices that have Shopper open from before update themselves before they sync again.
 
 ### Changed
 
