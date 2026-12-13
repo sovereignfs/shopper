@@ -16,6 +16,7 @@ titled `Release vX.Y.Z` is refused without it (RELEASING.md).
 - **You are no longer asked for your password just because the server cannot be reached,** and the key this browser keeps is no longer dropped when
   a gateway in front of the instance answers with an error.
 - A request that gets no answer is given up after a while, so that syncing starts again when the signal is back.
+- On a phone, _Scan card_ and _Add card_ are icon buttons at the right of the Loyalty cards title, no longer stacked one above the other.
 
 ### Changed
 

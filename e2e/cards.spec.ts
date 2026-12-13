@@ -309,3 +309,27 @@ test.describe('a new account, before its move to device encryption', () => {
     await expect(page.getByRole('link', { name: /Tesco/ })).toBeVisible();
   });
 });
+
+test('on a phone the two ways to add a card are icon buttons on the title’s row, at the right', async ({
+  page,
+}) => {
+  await signUp(page);
+  await page.setViewportSize(PHONE);
+  await page.goto('/cards');
+  await expect(heading(page)).toBeVisible({ timeout: 30_000 });
+  const scanButton = page.getByRole('button', { name: 'Scan card' });
+  const addButton = page.getByRole('button', { name: 'Add card' });
+  const title = await heading(page).boundingBox();
+  const scan = await scanButton.boundingBox();
+  const add = await addButton.boundingBox();
+  if (!title || !scan || !add) throw new Error('the header is not there');
+  // The words are put away, and the buttons are still named for a screen reader.
+  await expect(scanButton.getByText('Scan card')).toBeHidden();
+  await expect(addButton.getByText('Add card')).toBeHidden();
+  expect(add.y).toBe(scan.y);
+  expect(add.x).toBeGreaterThan(scan.x + scan.width);
+  expect(add.y).toBeLessThan(title.y + title.height);
+  expect(add.y + add.height).toBeGreaterThan(title.y);
+  // Only the page’s own padding is between the last one and the edge.
+  expect(add.x + add.width).toBeGreaterThan(PHONE.width - 24);
+});

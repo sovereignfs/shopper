@@ -26,12 +26,18 @@
 
 .buttons {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--sv-space-2);
 }
 
 .label {
   margin-left: var(--sv-space-2);
+}
+
+/* On a phone each of the header's buttons is its icon alone, named for a screen reader by the button's label. */
+@media (max-width: 720px) {
+  .label {
+    display: none;
+  }
 }
 
 .lede {
