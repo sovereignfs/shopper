@@ -341,6 +341,34 @@ test.describe('an instance that signs in through Sovereign only, with sign-up cl
     );
     expect(kept).toHaveLength(1);
 
+    // A page that opens with that list asks nothing: **opening the launcher is what asks**, and what core lists by then is drawn.
+    let asked = 0;
+    const count = (request: { url: () => string }) => {
+      if (new URL(request.url()).pathname === '/api/account/apps') asked += 1;
+    };
+    page.on('request', count);
+    // The sync starts after the launcher is on the page, so what the launcher would have asked has been asked by its answer.
+    const synced = page.waitForResponse((reply) => new URL(reply.url()).pathname === '/api/sync');
+    await page.reload();
+    await synced;
+    await expect(launcher).toBeVisible({ timeout: 15_000 });
+    expect(asked).toBe(0);
+    const fjord = {
+      id: 'fjord',
+      name: 'Fjord',
+      description: null,
+      icon: null,
+      launchUrl: 'https://fjord.example.com/',
+    };
+    expect((await page.request.post(`${control}/apps`, { data: [...apps, fjord] })).ok()).toBe(
+      true,
+    );
+    await launcher.click();
+    await expect(page.getByRole('link', { name: 'Fjord' })).toBeVisible();
+    expect(asked).toBe(1);
+    await page.keyboard.press('Escape');
+    page.off('request', count);
+
     // There is no launcher on a phone, whatever the person has to open.
     await page.setViewportSize(PHONE);
     await expect(page.getByRole('button', { name: 'Open the navigation' })).toBeVisible();
@@ -350,9 +378,9 @@ test.describe('an instance that signs in through Sovereign only, with sign-up cl
     // With core out of reach the launcher is what the device kept.
     await page.route('**/api/account/apps', (route) => route.abort());
     await page.reload();
-    await expect(page.getByRole('banner').getByRole('button', { name: 'Apps' })).toBeVisible({
-      timeout: 15_000,
-    });
+    await launcher.click();
+    await expect(tusk).toBeVisible();
+    await page.keyboard.press('Escape');
     await page.unroute('**/api/account/apps');
 
     // Signing out takes the list from the device with the rest of the person.
@@ -407,7 +435,8 @@ test.describe('an instance that signs in through Sovereign only, with sign-up cl
     await page.route('**/api/account/apps', (route) => route.abort());
     await nextPersonIs(page, first);
     await throughSovereign(page);
-    await openGroceries(page);
+    // On Home still: another screen from there is a new document, whose launcher would ask for itself, perhaps after the route is lifted.
+    await expect(page.getByRole('link', { name: /^Continue/ })).toBeVisible({ timeout: 30_000 });
     await page.unroute('**/api/account/apps');
     const before = await refreshes();
     const together = await page.evaluate(async () =>
@@ -592,6 +621,11 @@ test.describe('an instance that signs in through Sovereign only, with sign-up cl
       guest.page.getByRole('navigation', { name: 'Shopper' }).getByText('Shared with me'),
     ).toBeVisible({ timeout: 30_000 });
 
+    // The deleted person’s device learns it from its sync and goes to sign in: at once if the app is open there, and when it is next opened if not. The
+    // address is passed through, the fake core signing the same person straight in again.
+    const sentToSignIn = guest.page.waitForRequest(
+      (request) => new URL(request.url()).pathname === '/sign-in',
+    );
     const deleted = await sendDeletion(page, await noticeFrom(page, 'account-deleted', leaver.sub));
     expect(deleted.status()).toBe(200);
     // Core sends it until it is answered, with a new token: the second is answered 200 as well.
@@ -600,8 +634,8 @@ test.describe('an instance that signs in through Sovereign only, with sign-up cl
     ).toBe(200);
 
     // The deleted person's session is gone; the host is signed in, with the household whole and the leaver's name still on it as a member who left.
-    await guest.page.goto('/home');
-    await expect(guest.page).toHaveURL(/\/sign-in/);
+    await guest.page.goto('/home').catch(() => undefined);
+    await sentToSignIn;
     await page.reload();
     await expect(page.getByRole('button', { name: 'User menu' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Groceries' })).toBeVisible();

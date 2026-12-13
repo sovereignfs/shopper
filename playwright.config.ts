@@ -66,6 +66,7 @@ const folder = (name: string): string => {
   return where;
 };
 const sovereignFolder = folder('sovereign');
+const flakyFolder = folder('flaky');
 const bothFolder = folder('both');
 
 export default defineConfig({
@@ -103,6 +104,29 @@ export default defineConfig({
         SHOPPER_AUTH_SECRET: SECRET,
         SHOPPER_AUTH_SIGNUP: 'open',
         // A key, as the app refuses to start without one: for this throwaway instance only.
+        SHOPPER_ENCRYPTION_KEY: 'e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0',
+      } as Record<string, string>,
+    },
+    // The instance behind a network a test can break (`e2e/local-first.spec.ts`), and the proxy that breaks it.
+    {
+      command: 'node e2e/flaky-proxy.ts',
+      url: `http://localhost:${PORTS.flakyControl}/health`,
+      timeout: 30_000,
+      reuseExistingServer: false,
+    },
+    {
+      command: `node scripts/serve-standalone.mjs ${PORTS.flakyApp}`,
+      url: `http://localhost:${PORTS.flakyApp}/api/health`,
+      timeout: 90_000,
+      reuseExistingServer: false,
+      env: {
+        ...BLANK,
+        SHOPPER_DB_DIALECT: 'sqlite',
+        SHOPPER_SQLITE_URL: `file:${join(flakyFolder, 'shopper.db')}`,
+        SHOPPER_URL: `http://localhost:${PORTS.flaky}`,
+        SHOPPER_AUTH_LOCAL: '1',
+        SHOPPER_AUTH_SECRET: SECRET,
+        SHOPPER_AUTH_SIGNUP: 'open',
         SHOPPER_ENCRYPTION_KEY: 'e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0',
       } as Record<string, string>,
     },

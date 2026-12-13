@@ -161,7 +161,7 @@ export const ACCESS: readonly Access[] = [
     kind: 'route',
     address: '/api/account/sign-out',
     who: 'signed-in',
-    note: 'Where signing out of this session goes once the device has let go: core’s sign-out for a session that came from core (auth.md §8), or none. Reads only the session’s own sign-in through core.',
+    note: 'Where signing out of this session goes once the device has let go: core’s sign-out for a session that came from core (auth.md §8), or none, asked even when the session is due to be checked at core. Reads only the session’s own sign-in through core.',
   },
   {
     kind: 'route',

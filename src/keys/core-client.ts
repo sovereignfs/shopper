@@ -12,6 +12,10 @@ export interface CoreKeySettings {
   readonly returnTo: string;
 }
 
-export function coreKeys(settings: CoreKeySettings) {
-  return appKeys({ ...settings, secretPath: '/api/auth/sv/key-secret' });
+export function coreKeys(settings: CoreKeySettings, fetcher?: typeof fetch) {
+  return appKeys({
+    ...settings,
+    ...(fetcher ? { fetch: fetcher } : {}),
+    secretPath: '/api/auth/sv/key-secret',
+  });
 }

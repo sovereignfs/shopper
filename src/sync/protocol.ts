@@ -10,6 +10,9 @@ import { isId } from '../actions/format';
 /** 2: content can travel encrypted (RFC 0001), so a page from before is told to update rather than send it in plain text to a household that moved. */
 export const PROTOCOL = 2;
 
+/** The header a device names its account in, so that a sign-in as someone else in the same browser never takes one account's outbox as another's. */
+export const ACCOUNT_HEADER = 'x-shopper-account';
+
 /** The most mutations one request carries, and the most the server will read of one. */
 export const MAX_OUTBOX = 200;
 export const MAX_BODY = 2 * 1024 * 1024;

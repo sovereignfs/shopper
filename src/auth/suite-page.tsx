@@ -5,6 +5,7 @@ import { authSettings } from './server';
 import { getSession } from './session';
 import { type CorePrompt, destination, suiteStep } from './suite';
 import { AuthShell } from './screens/AuthShell';
+import { ForgetSignIn } from '../screens/ForgetSignIn';
 
 /**
  * `/sign-in` and `/sign-up` in suite mode (RFC 0005): a redirect, or, back from core with `?error=`, the reason and _Try again_. Nothing for a
@@ -28,6 +29,8 @@ export async function SuitePage({
       lead={oauthErrorMessage(step.error) ?? undefined}
       footer={<AuthLink href={step.retry}>Try again</AuthLink>}
       footerAlign="start"
-    />
+    >
+      <ForgetSignIn />
+    </AuthShell>
   );
 }

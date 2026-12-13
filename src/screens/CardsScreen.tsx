@@ -93,7 +93,7 @@ function Grid({ heading, views }: { heading: string; views: readonly CardView[] 
       <ul className={styles.grid}>
         {views.map(({ card, by }) => (
           <li key={card.id}>
-            <Link className={styles.tile} href={`/cards/${card.id}`}>
+            <Link prefetch={false} className={styles.tile} href={`/cards/${card.id}`}>
               <CardGlyph card={card} size="lg" />
               <span className={styles.shop}>{card.shop}</span>
               {by ? <span className={styles.meta}>From {by}</span> : null}

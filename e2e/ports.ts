@@ -20,4 +20,11 @@ export const PORTS = {
   /** The fake Sovereign: the OIDC provider, and the control port a test says who signs in next on. */
   coreAuth: 3895 + offset,
   coreControl: 3894 + offset,
+  /**
+   * An instance behind a network a test can break (`e2e/flaky-proxy.ts`, `e2e/local-first.spec.ts`): `flaky` is the address the browser uses and
+   * the instance calls its own, `flakyApp` where the instance really listens, and `flakyControl` where a test says what the network does.
+   */
+  flaky: 3893 + offset,
+  flakyApp: 3892 + offset,
+  flakyControl: 3891 + offset,
 } as const;

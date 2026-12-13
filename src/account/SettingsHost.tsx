@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { SettingsDialog } from '@sovereignfs/ui';
+import { settingsOver } from '../local/navigation';
 import { useTitle } from '../screens/title';
 import { type AccountSection, sectionOf } from './query';
 
@@ -43,7 +44,12 @@ export function SettingsHost({
   return (
     <SettingsDialog
       open
-      onClose={() => (close === 'back' ? router.back() : router.replace('/'))}
+      onClose={() => {
+        if (close === 'back') return router.back();
+        // Opened from the shell, which is a document before this one: back to it.
+        if (settingsOver() && window.history.length > 1) return window.history.back();
+        router.replace('/');
+      }}
       title="Settings"
       size="fixed"
       active={active}

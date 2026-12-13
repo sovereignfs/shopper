@@ -41,6 +41,8 @@ export interface LoopOptions {
   maxBackoffMs?: number;
   /** The session ended: stop; the outbox is kept (DESIGN.md §12.10). */
   onSignedOut?: () => void;
+  /** Core is to be asked about the session before anything more is taken (DESIGN.md §15.1); tried again, as a failure is, if that does not happen. */
+  onCoreCheck?: () => void;
   /** This device is too old to talk to the server: update, keeping the outbox. */
   onUpdateRequired?: () => void;
   /** Told of each finished attempt, for Settings' "last synced" and for tests. */
@@ -97,6 +99,7 @@ export function startSyncLoop(options: LoopOptions): Loop {
       stopped = true;
       options.onUpdateRequired?.();
     } else {
+      if (outcome.status === 'core-check') options.onCoreCheck?.();
       // Offline, too often, or an error: say nothing, and try again after a pause that grows to a minute, with some chance in it so that devices that failed
       // together do not come back together. A server that said when to come back is believed.
       failures += 1;

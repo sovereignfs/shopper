@@ -7,9 +7,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { type CoreKeySettings, coreKeys } from './core-client';
+import { keyFetch } from './key-fetch';
 import { addressOf, shopperVault } from './vault-client';
 
 /**
@@ -17,7 +19,8 @@ import { addressOf, shopperVault } from './vault-client';
  * by the server from how the account signs in (`keySourceOf`) and handed down. **The key does not gate the screens:** the device's store keeps what it
  * has opened (§12.1), so Shopper works with no network, where the key cannot be opened (the SDK keeps it wrapped by the session's secret, which only the
  * server holds). What needs the key, encrypting what is sent and opening what arrives, happens when the device syncs, which needs the network anyway;
- * a locked key holds the sync and says so (`KeyPrompt`), and never shows ciphertext.
+ * a locked key holds the sync and says so (`KeyPrompt`), and never shows ciphertext. **A server that cannot be reached is not a locked key:** nothing
+ * is asked of the person, and the key is opened when the server answers again.
  */
 export type PageKeySource =
   | { readonly kind: 'vault'; readonly vaultId: string; readonly email: string }
@@ -27,6 +30,8 @@ export type KeyState =
   | { readonly state: 'checking' }
   | { readonly state: 'open'; readonly key: CryptoKey }
   | { readonly state: 'locked' }
+  /** The server could not be asked: tried again, and nothing asked of the person. */
+  | { readonly state: 'unreachable' }
   /** No way to a key here: an account that came through core on an instance whose core is not set any more. */
   | { readonly state: 'none' };
 
@@ -37,6 +42,8 @@ export interface Keys {
   unlock(password?: string): Promise<boolean>;
   /** Forgets what this browser keeps of the key: at sign-out. */
   forget(): Promise<void>;
+  /** Tries again a key that was not opened because the server could not be reached: the server has just answered. */
+  retry(): void;
 }
 
 const NONE: Keys = {
@@ -44,6 +51,7 @@ const NONE: Keys = {
   kind: undefined,
   unlock: async () => false,
   forget: async () => undefined,
+  retry: () => undefined,
 };
 
 const KeysContext = createContext<Keys>(NONE);
@@ -62,33 +70,64 @@ export function KeysProvider({
   const [current, setCurrent] = useState<KeyState>(
     source ? { state: 'checking' } : { state: 'none' },
   );
+  // Whether the last attempt was answered, which the SDK's "locked" does not say.
+  const reached = useRef(true);
   const ways = useMemo(() => {
     if (!source) return undefined;
-    if (source.kind === 'core') return { kind: source.kind, core: coreKeys(source) } as const;
-    return { kind: source.kind, vault: shopperVault(source.vaultId), email: source.email } as const;
+    const fetcher = keyFetch(() => (reached.current = false));
+    if (source.kind === 'core')
+      return { kind: source.kind, core: coreKeys(source, fetcher) } as const;
+    return {
+      kind: source.kind,
+      vault: shopperVault(source.vaultId, fetcher),
+      email: source.email,
+    } as const;
   }, [source]);
+  const state = useRef(current.state);
+  state.current = current.state;
+
+  /** Takes what an attempt found: a key already open is not lost to a server that has gone away, and the same state again is no change. */
+  const found = useCallback((next: KeyState) => {
+    setCurrent((before) => {
+      if (before.state === 'open' && next.state === 'unreachable') return before;
+      return before.state === next.state && next.state !== 'open' ? before : next;
+    });
+  }, []);
 
   const open = useCallback(async (): Promise<boolean> => {
     if (!ways) return false;
+    reached.current = true;
+    const shut = (): KeyState => ({ state: reached.current ? 'locked' : 'unreachable' });
     try {
       const opened = ways.kind === 'core' ? await ways.core.open() : await ways.vault.open();
-      setCurrent(
-        opened.state === 'open' ? { state: 'open', key: opened.key } : { state: 'locked' },
-      );
+      found(opened.state === 'open' ? { state: 'open', key: opened.key } : shut());
       return opened.state === 'open';
     } catch {
-      // No network, or the server could not say: locked for now, and asked again when the device syncs.
-      setCurrent({ state: 'locked' });
+      found(shut());
       return false;
     }
-  }, [ways]);
+  }, [ways, found]);
 
   useEffect(() => {
     void open();
-    // With no network the key cannot open (the session's secret is the server's): it is tried again when the network is back.
-    const retry = () => void open();
-    window.addEventListener('online', retry);
-    return () => window.removeEventListener('online', retry);
+    // With no network the key cannot open (the session's secret is the server's): it is tried again when the network is back, when the app is
+    // come back to (a weak signal gives no `online`), and when a sync gets an answer (`retry`).
+    const again = () => void open();
+    const back = () => {
+      if (state.current !== 'open' && document.visibilityState === 'visible') void open();
+    };
+    window.addEventListener('online', again);
+    window.addEventListener('focus', back);
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      window.removeEventListener('online', again);
+      window.removeEventListener('focus', back);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [open]);
+
+  const retry = useCallback(() => {
+    if (state.current === 'unreachable') void open();
   }, [open]);
 
   const keys = useMemo<Keys>(
@@ -114,8 +153,9 @@ export function KeysProvider({
         );
         setCurrent({ state: 'locked' });
       },
+      retry,
     }),
-    [current, ways, open],
+    [current, ways, open, retry],
   );
 
   return <KeysContext.Provider value={keys}>{children}</KeysContext.Provider>;

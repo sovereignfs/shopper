@@ -1,7 +1,7 @@
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { TAKE_OVER_MESSAGE } from '@sovereignfs/pwa';
-import { answersOffline } from './shared';
+import { SIGNED_IN_CACHE, SIGNED_IN_PATH, answersOffline } from './shared';
 import { CACHE_PREFIX, SYNC_MESSAGE, SYNC_TAG, inertWorkerSource, workerSource } from './source';
 
 /**
@@ -70,7 +70,7 @@ function load(version = 'v1', files: readonly string[] = FILES) {
       },
     };
   };
-  const listeners: Record<string, Listener> = {};
+  const listeners: Record<string, Listener[]> = {};
   const woken: unknown[] = [];
   const clients = {
     matchAll: async () => [
@@ -82,7 +82,7 @@ function load(version = 'v1', files: readonly string[] = FILES) {
     location: { origin: ORIGIN },
     clients: { ...clients, claim: async () => undefined },
     skipWaiting: () => void (took.over = true),
-    addEventListener: (type: string, fn: Listener) => void (listeners[type] = fn),
+    addEventListener: (type: string, fn: Listener) => void (listeners[type] ??= []).push(fn),
   };
   const context = vm.createContext({
     self,
@@ -112,11 +112,18 @@ function load(version = 'v1', files: readonly string[] = FILES) {
   async function dispatch(type: string, extra: Record<string, unknown> = {}) {
     const waits: Promise<unknown>[] = [];
     let answer: Promise<Response> | undefined;
-    listeners[type]?.({
+    let stopped = false;
+    const event = {
       ...extra,
       waitUntil: (p: Promise<unknown>) => void waits.push(p),
-      respondWith: (p: Promise<Response>) => void (answer = p),
-    });
+      respondWith: (p: Promise<Response>) => {
+        // A browser refuses a second answer.
+        if (answer) throw new Error('the event has already been responded to');
+        answer = p;
+      },
+      stopImmediatePropagation: () => void (stopped = true),
+    };
+    for (const listener of listeners[type] ?? []) if (!stopped) listener(event);
     // What it answers first, and then what it asked to wait for, which it may only ask once it has the answer.
     const response = answer ? await answer : undefined;
     await Promise.all(waits);
@@ -268,6 +275,58 @@ describe('the worker with no network', () => {
     expect(await w.fetchEvent('/api/sync')).toBeUndefined();
     const page = await w.fetchEvent('/lists', { mode: 'navigate' });
     expect(await page?.text()).toContain('/lists');
+  });
+});
+
+describe('the worker, with someone signed in on the device', () => {
+  const list = '11111111-1111-4111-8111-111111111111';
+  const signedIn = (w: ReturnType<typeof load>) =>
+    w.stores.set(SIGNED_IN_CACHE, new Map([[`${ORIGIN}${SIGNED_IN_PATH}`, new Response('')]]));
+
+  it('opens every signed-in address with the kept shell, and asks the server nothing', async () => {
+    const w = load();
+    await w.dispatch('install');
+    signedIn(w);
+    w.requested.length = 0;
+    for (const path of [
+      '/',
+      '/home',
+      `/l/${list}`,
+      `/l/${list}?settings=general`,
+      `/shop?l=${list}`,
+      '/inventory',
+      '/cards',
+      `/cards/${list}`,
+    ]) {
+      const page = await w.fetchEvent(path, { mode: 'navigate' });
+      expect(await page?.text(), path).toContain('the shell, for everyone');
+    }
+    expect(w.requested).toEqual([]);
+  });
+
+  it('asks the server for every other page', async () => {
+    const w = load();
+    await w.dispatch('install');
+    signedIn(w);
+    for (const path of ['/settings', '/sign-in', '/invite/abc', '/keys/return']) {
+      const page = await w.fetchEvent(path, { mode: 'navigate' });
+      expect(await page?.text(), path).toContain(path);
+    }
+  });
+
+  it('asks the server when it has no shell to open with', async () => {
+    const w = load();
+    signedIn(w);
+    const page = await w.fetchEvent('/inventory', { mode: 'navigate' });
+    expect(await page?.text()).toContain('/inventory');
+  });
+
+  it('keeps being told so when a new version takes over', async () => {
+    const w = load('v2');
+    signedIn(w);
+    await w.dispatch('install');
+    await w.dispatch('activate');
+    expect(w.stores.has(SIGNED_IN_CACHE)).toBe(true);
   });
 });
 

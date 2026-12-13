@@ -9,15 +9,18 @@ import { readSession } from '@sovereignfs/auth/server';
 // goes with it.
 export const dynamic = 'force-dynamic';
 
-export const GET = accountRoute(async ({ request }) => {
-  const auth = await getAuth();
-  const client = sovereignClient();
-  const session = auth ? await readSession(auth, request.headers) : null;
-  const url =
-    session && client
-      ? await coreSignOutUrl(await getAuthStore(), client, session.session.id).catch(
-          () => undefined,
-        )
-      : undefined;
-  return Response.json({ url: url ?? null }, { headers: { 'cache-control': 'no-store' } });
-});
+export const GET = accountRoute(
+  async ({ request }) => {
+    const auth = await getAuth();
+    const client = sovereignClient();
+    const session = auth ? await readSession(auth, request.headers) : null;
+    const url =
+      session && client
+        ? await coreSignOutUrl(await getAuthStore(), client, session.session.id).catch(
+            () => undefined,
+          )
+        : undefined;
+    return Response.json({ url: url ?? null }, { headers: { 'cache-control': 'no-store' } });
+  },
+  { evenIfCoreCheckDue: true },
+);

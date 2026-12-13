@@ -6,6 +6,7 @@ import { requireSession } from '@/src/auth/session';
 import { KeyPrompt } from '@/src/keys/KeyPrompt';
 import { KeysProvider, type PageKeySource } from '@/src/keys/keys';
 import { keySourceOf } from '@/src/keys/server/source';
+import { LocalNavigation } from '@/src/local/navigation';
 import { LocalProvider } from '@/src/local/react';
 import { AccountMenu } from '@/src/screens/AccountMenu';
 import { RememberIdentity } from '@/src/screens/RememberIdentity';
@@ -47,28 +48,33 @@ export default async function AppLayout({
           accountId={session.user.id}
           name={session.user.name}
           email={session.user.email}
+          picture={picture}
+          locale={locale}
+          timeZone={timeZone}
           keys={source}
         />
         <UndoProvider>
           {/* The name and the time zone and language dates are written in, which Settings changes without refreshing a route (core's, in suite mode). */}
           <AccountProvider name={session.user.name} locale={locale} timeZone={timeZone}>
-            <SignedInFrame
-              launcher={
-                // In suite mode only: the apps the person may open on the instance, from core (RFC 0005).
-                core ? <ShopperLauncher accountId={session.user.id} core={core} /> : undefined
-              }
-              account={
-                <AccountMenu
-                  name={session.user.name}
-                  email={session.user.email}
-                  picture={picture}
-                />
-              }
-            >
-              <KeyPrompt />
-              {children}
-              {modal}
-            </SignedInFrame>
+            <LocalNavigation>
+              <SignedInFrame
+                launcher={
+                  // In suite mode only: the apps the person may open on the instance, from core (RFC 0005).
+                  core ? <ShopperLauncher accountId={session.user.id} core={core} /> : undefined
+                }
+                account={
+                  <AccountMenu
+                    name={session.user.name}
+                    email={session.user.email}
+                    picture={picture}
+                  />
+                }
+              >
+                <KeyPrompt />
+                {children}
+                {modal}
+              </SignedInFrame>
+            </LocalNavigation>
           </AccountProvider>
         </UndoProvider>
       </LocalProvider>

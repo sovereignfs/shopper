@@ -368,7 +368,10 @@ export function InventoryPanel({
                 ) : null}
                 {added ? (
                   <span className={styles.added} role="status">
-                    {added.message} · <Link href={`/l/${added.list}`}>Open list</Link>
+                    {added.message} ·{' '}
+                    <Link prefetch={false} href={`/l/${added.list}`}>
+                      Open list
+                    </Link>
                   </span>
                 ) : null}
               </div>

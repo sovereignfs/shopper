@@ -10,8 +10,9 @@ export const CLIENT_ID = 'shopper';
 
 export type Vault = ReturnType<typeof localVault>;
 
-export function shopperVault(vaultId: string): Vault {
+export function shopperVault(vaultId: string, fetcher?: typeof fetch): Vault {
   return localVault({
+    ...(fetcher ? { fetch: fetcher } : {}),
     clientId: CLIENT_ID,
     vaultId,
     path: '/api/keys/vault',

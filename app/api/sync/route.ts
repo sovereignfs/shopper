@@ -4,7 +4,7 @@ import { getConfig } from '@/src/config/current';
 import { getDatabase } from '@/src/db/boot';
 import { RateLimiter } from '@/src/limits/rate';
 import { handleSync } from '@/src/sync/endpoint';
-import { MAX_BODY } from '@/src/sync/protocol';
+import { ACCOUNT_HEADER, MAX_BODY } from '@/src/sync/protocol';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +19,8 @@ const reply = (status: number, body: unknown, headers: Record<string, string> = 
  * account, and everything else is `handleSync`.
  */
 export const POST = accountRoute(async ({ request, accountId }) => {
+  const meant = request.headers.get(ACCOUNT_HEADER);
+  if (meant && meant !== accountId) return reply(409, { error: 'other_account' });
   const database = await getDatabase();
   const taken = await new RateLimiter(database).take(`sync:${accountId}`, RATE);
   if (!taken.ok)

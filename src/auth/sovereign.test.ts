@@ -9,6 +9,7 @@ import {
   type LoginOverrides,
   startFakeSovereign,
 } from './testing/fake-sovereign';
+import { CORE_CHECK_AFTER_MS, coreCheckDue } from './core-check';
 import { type TestAuth, type TestClient, makeAuth } from './test-support';
 
 /**
@@ -163,6 +164,21 @@ describe(`Sovereign sign-in, open sign-up (${leg})`, () => {
       sub: who.sub,
       secret: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     });
+  });
+
+  it('has a session from core checked there again once a week has passed without it, and not the package’s hour', async () => {
+    const before = Date.now();
+    const client = visitor(t);
+    await login(t, fake, client, person());
+    const token = decodeURIComponent(client.jar.get('better-auth.session_token') ?? '').split(
+      '.',
+    )[0];
+    const session = await (await t.auth.$context).internalAdapter.findSession(token ?? '');
+    const id = got(session?.session.id);
+    const hour = 60 * 60 * 1000;
+    expect(await coreCheckDue(t.store, id, before + 2 * hour)).toBe(false);
+    expect(await coreCheckDue(t.store, id, before + CORE_CHECK_AFTER_MS - hour)).toBe(false);
+    expect(await coreCheckDue(t.store, id, Date.now() + CORE_CHECK_AFTER_MS)).toBe(true);
   });
 
   it('recognises the same person next time by their sub, and does not make another account', async () => {

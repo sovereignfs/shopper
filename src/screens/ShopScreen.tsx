@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
   Button,
@@ -29,6 +28,7 @@ import { useTitle } from './title';
 import { useUndo } from './Undo';
 import { useWakeLock } from './wake-lock';
 import styles from './ShopScreen.module.css';
+import { useGo } from '../local/navigation';
 
 type Found = Extract<ListData, { found: true }>;
 
@@ -55,7 +55,11 @@ export function ShopScreen({ id }: { id: string }) {
         icon="shopping-basket"
         heading="That list is not here"
         description="It may have been deleted, or it is not one of yours."
-        action={<Link href="/">Back to your lists</Link>}
+        action={
+          <Link prefetch={false} href="/">
+            Back to your lists
+          </Link>
+        }
       />
     ) : (
       <div className={styles.page} aria-busy="true" />
@@ -65,7 +69,7 @@ export function ShopScreen({ id }: { id: string }) {
 
 function Shopping({ data }: { data: Found }) {
   const { client } = useLocal();
-  const router = useRouter();
+  const go = useGo();
   const offerUndo = useUndo();
   const editing = useItemParam();
   const { list, items, categories, me } = data;
@@ -88,7 +92,7 @@ function Shopping({ data }: { data: Found }) {
     change(untickItem(env(), item), `Back on the list: ${item.name}`);
 
   /** Back to the list: by history when shopping was opened from it (which needs no network), else by its address. */
-  const leave = () => (shopEntry.wasFromList() ? router.back() : router.push(`/l/${list.id}`));
+  const leave = () => (shopEntry.wasFromList() ? go.back() : go.push(`/l/${list.id}`));
   async function finish(clear: boolean) {
     setFinishing(false);
     if (clear) await change(clearBought(env(), bought), `Cleared ${bought.length} bought`);

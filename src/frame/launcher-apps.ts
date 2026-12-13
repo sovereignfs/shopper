@@ -22,6 +22,12 @@ const MAX_ID = 128;
 /** The device's key for an account's apps. */
 export const appsKey = (accountId: string): string => `shopper.apps.${accountId}`;
 
+/** The device's key for when the server last answered for an account's apps. */
+export const askedKey = (accountId: string): string => `shopper.apps-asked.${accountId}`;
+
+/** How often a page asks as it opens while there is no launcher to open, and so no other moment to ask. */
+export const ASK_AGAIN_MS = 24 * 60 * 60 * 1000;
+
 const text = (value: unknown, max: number): string | undefined =>
   typeof value === 'string' && value.trim() !== '' && value.length <= max
     ? value.trim()
@@ -90,6 +96,39 @@ export function rememberApps(
 ): void {
   try {
     storage?.setItem(appsKey(accountId), JSON.stringify(tiles));
+  } catch {
+    // Not kept.
+  }
+}
+
+/**
+ * Whether a page asks for the apps **as it opens** (DESIGN.md §16.2): only when there are none to draw, so no launcher a person could open, and then not
+ * within a day of the last answer. A list the device has is asked for again when the launcher is opened, and not before.
+ */
+export function asksAtLoad(
+  storage: Pick<Storage, 'getItem'> | undefined,
+  accountId: string,
+  core: string,
+  now: number,
+): boolean {
+  if (readApps(storage, accountId, core)?.length) return false;
+  try {
+    const since = now - Number(storage?.getItem(askedKey(accountId)) ?? 0);
+    // A clock that has gone back asks again, as does anything here that is not a time.
+    return !(since >= 0 && since < ASK_AGAIN_MS);
+  } catch {
+    return true;
+  }
+}
+
+/** Notes that the server answered, whether or not core listed anything. */
+export function rememberAsked(
+  storage: Pick<Storage, 'setItem'> | undefined,
+  accountId: string,
+  now: number,
+): void {
+  try {
+    storage?.setItem(askedKey(accountId), String(now));
   } catch {
     // Not kept.
   }

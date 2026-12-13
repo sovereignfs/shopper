@@ -940,7 +940,8 @@ go after 90 days; a device whose cursor is older gets a fresh snapshot of that g
 As Tusk's §8.5 and Tally's §11.7: the first load pulls each group's snapshot in pages, the last-used list's group first and its lists before its
 trips; later loads paint from the device with no spinner, on any network; signing out deletes the device's database after trying to send the outbox,
 and warns if it cannot; a session that ended elsewhere (a password reset, core's logout) is found at the next sync, which shows sign-in and no data,
-and keeps the outbox for the same account.
+and keeps the outbox for the same account. The device names that account in each sync, so that a sign-in as someone else in the same browser is
+answered as signed out and never takes one account's outbox as another's.
 
 ## 13. Encryption
 
@@ -1122,8 +1123,11 @@ preset in a store of its own (`shopper_auth`), its tables the package's. **An in
 - **An instance configured with both** (`SHOPPER_CORE_*` and `SHOPPER_AUTH_LOCAL=true`) **starts in suite mode** and logs, once at start-up, that its
   local sign-in is off and which setting to remove; nothing else changes, so an instance upgraded with both keeps running. Its password accounts
   cannot sign in while it is in suite mode; giving them a way across to core is a candidate (15.5), not designed.
-- A session that came from core is checked against it every hour, and signing out of one goes through core's sign-out, which decides what else it
-  ends.
+- **A session that came from core is checked against it once a week has passed since the last check** (`src/auth/core-check.ts`), and not before:
+  opening and using Shopper asks core nothing. Core ends sessions itself by its notices (a sign-out there, an account deleted), so the check is for a
+  notice that never arrived, **which can then leave a session standing for up to a week**. A page the server renders goes through core with
+  `prompt=none`; an account's route refuses a session that is due as `core_check`, and the device goes the same way, when it says it is online and no
+  more than once an hour. Signing out of such a session goes through core's sign-out, which decides what else it ends.
 - **A session lasts a week from when it was last renewed, and using Shopper renews it,** once a day at most, in the store and in the browser's cookie
   together: by a request that can answer with the cookie, the first of which is the sync every signed-in page begins with. **A page's render reads the
   session and renews nothing** (`src/auth/session.ts`), since it cannot send the cookie: renewed there, the store alone moved on, and an installed app,
@@ -1241,7 +1245,10 @@ The same routes on both; only what is drawn differs. Shopper adopts it first; Tu
   anything is there, shows as a mark on the avatar and an entry in its menu.
 - **The launcher** (`AppsLauncher`), **suite mode only:** the apps the person may open on the instance, from core's endpoint for them (`listMyApps`:
   name, description, icon and launch address from each app's launcher entry, for the person signed in, 16.23) through the SDK's `apps.list()` with
-  the person's token and no scope of its own; kept on the device so that it opens offline. Its icons are core's own address for each (`/api/branding/apps/<id>`), which core fetches from the app and checks as a picture, so they come from core alone (§21). Standalone, there is none.
+  the person's token and no scope of its own; kept on the device so that it opens offline. Its icons are core's own address for each
+  (`/api/branding/apps/<id>`), which core fetches from the app and checks as a picture, so they come from core alone (§21). Standalone, there is none.
+  **It is asked for when the launcher is opened, not as a page opens,** so that opening Shopper does not reach core: the launcher opens with what was
+  kept and draws the answer when it comes. A device with none to draw has no button to ask from, so it asks as a page opens, once a day at most.
 - **Sidebar** (`AppSidebar`, 16.21): **full, a rail of icons, or hidden**, with its toggle, remembered on the device per kind of page (the rules
   Shopper's `sidebar.ts` had). Its content is **two blocks** of `NavList`:
   1. **Home** (§16.4), **Inventory** (§16.8) and **Loyalty cards** (§16.14);
@@ -1409,9 +1416,16 @@ against what this design asks of it in the task that first uses it, and a gap go
   footer on a list, opening the add field (phase 2; until then the add field sits at the top of a list).
 - A list is full-width; its name keeps to one line, and an item's quantity and note sit under its name. Shopping mode hides the footer.
 - **Installable as a PWA,** with the suite's worker, `@sovereignfs/pwa`'s (17.2): it keeps the shell by allow-list and the one shell page, which holds
-  nothing of a person; with no network, every address is answered with the kept shell, which reads the device's store and shows a signed-in screen (a
-  list, shopping mode, Home, Inventory, the cards, recent trips) or says that the page needs a connection. **No data is ever in a cache;** it lives in
-  IndexedDB, named per account and deleted at sign-out. Background Sync (§12.3) is the package's too (`sync`, 16.12), under Shopper's tag.
+  nothing of a person.
+- **Once someone is signed in on the device, the app opens from the device.** Every signed-in address is answered with the kept shell at once, the
+  network not asked, and the shell reads the device's store; moving between its screens writes the address and asks for no page (`src/sw/source.ts`,
+  `src/local/navigation.tsx`). A connection that answers nothing, or an instance down behind its reverse proxy, costs only the sync. The server is
+  asked for what only it has: the sync, the key that opens it, Settings, sharing and signing in. A session that has ended is found by the sync, after
+  which the device shows nothing until the person signs in (§12.10). With no one signed in, a navigation goes to the network, and only a failed one is
+  answered with the shell. **No data is ever in a cache;** it lives in IndexedDB, named per account and deleted at sign-out. The worker is told only
+  that someone is signed in.
+- **A new version is taken as a page opens,** since the page comes from the old worker until then, and at once when the server says this one is too old
+  to sync. Background Sync (§12.3) is the package's too (`sync`, 16.12), under Shopper's tag.
 
 ### 16.12 What the plugin paid to learn
 
