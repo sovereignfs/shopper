@@ -1469,7 +1469,7 @@ Accepted (RFC 0005), and said in `docs/encryption.md`.
 `/cards` (RFC 0007), in the sidebar's first block and the phone's footer: a grid of cards, the person's own then those shared with them, each with
 its colour, icon and name. _+ Add card_ starts the camera (§22.3), with typing the number and choosing its kind as the way when there is no camera
 or it is refused. **A card opens full screen** (`/cards/<id>`): a white surface, the code large (`QrCode`, or `Barcode` for the other kinds, 16.25)
-and the number in text beneath it, the screen kept on (`useWakeLock`), offline. Its Admin edits and deletes it from there; _Share_ opens its sharing
+and the number in text beneath it, the screen kept on (`useWakeLock`), offline. Its Admin edits and deletes it from its ⋯ menu there (a Member leaves it from the same menu); _Share_ opens its sharing
 dialog, as a list's (§16.9).
 
 ## 17. Settings

@@ -40,12 +40,6 @@
   }
 }
 
-.lede {
-  margin: 0;
-  color: var(--sv-color-text-muted);
-  font-size: var(--sv-font-size-sm);
-}
-
 .section {
   display: flex;
   flex-direction: column;
@@ -61,25 +55,37 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
   gap: var(--sv-space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Two abreast on a phone, as cards lie in a wallet, however narrow it is. */
+@media (max-width: 720px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A tile has the shape of a card (ID-1, 85.6 by 54 mm): its icon, in the colour a person chose (RFC 0007), at the top and its shop at the foot. A long name makes it taller, never cut. */
 .tile {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: var(--sv-space-2);
+  box-sizing: border-box;
   height: 100%;
-  min-height: 6.5rem;
-  padding: var(--sv-space-4);
+  min-height: 8.25rem;
+  padding: var(--sv-space-3);
   color: inherit;
   text-decoration: none;
-  background: var(--sv-color-surface);
-  border: 1px solid var(--sv-color-border);
-  border-radius: var(--sv-radius-md);
+  background: var(--sv-color-surface-raised);
+  border: var(--sv-border-width-hairline) solid var(--sv-color-border);
+  border-radius: var(--sv-radius-lg);
+  box-shadow: var(--sv-shadow-card);
 }
 
 @media (hover: hover) {
@@ -88,17 +94,35 @@
   }
 }
 
+@media (max-width: 720px) {
+  .tile {
+    min-height: 6.5rem;
+  }
+}
+
 .tile:focus-visible {
   outline: 2px solid var(--sv-color-focus-ring);
   outline-offset: 2px;
 }
 
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sv-space-1);
+  width: 100%;
+  min-width: 0;
+}
+
 .shop {
   overflow-wrap: anywhere;
   font-weight: var(--sv-font-weight-semibold);
+  line-height: 1.25;
 }
 
 .meta {
+  overflow: hidden;
   color: var(--sv-color-text-muted);
   font-size: var(--sv-font-size-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

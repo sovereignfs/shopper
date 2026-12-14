@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Alert, Button, ConfirmDialog, EmptyState, Icon } from '@sovereignfs/ui';
+import { Alert, Button, ConfirmDialog, EmptyState, Icon, Menu } from '@sovereignfs/ui';
 import { canChange } from '../actions/cards';
 import { KIND_LABELS } from '../cards/codes';
 import { callOperation } from '../local/ops';
 import { useLocal, useLocalQuery } from '../local/react';
 import { cardViewOf } from '../local/cards-view';
 import { CardForm } from './CardForm';
+import { CardGlyph } from './CardGlyph';
 import { CardShareDialog } from './CardShareDialog';
 import { useQueryParam } from './ItemEditor';
 import styles from './CardScreen.module.css';
@@ -28,6 +29,7 @@ export function CardScreen({ id }: { id: string }) {
   const go = useGo();
   const view = useLocalQuery((db) => cardViewOf(db, id), [id]);
   const [editing, setEditing] = useState(false);
+  const [menu, setMenu] = useState(false);
   const sharing = useQueryParam('share');
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -55,6 +57,9 @@ export function CardScreen({ id }: { id: string }) {
       </div>
     );
   const mine = canChange(view.data.role ?? undefined);
+  const member = !mine && view.data.role === 'member';
+  const from = !view.data.own && view.data.by ? `From ${view.data.by}` : null;
+  const under = [card.holder, from].filter(Boolean).join(' · ');
 
   async function remove() {
     if (!card || !client) return;
@@ -99,60 +104,91 @@ export function CardScreen({ id }: { id: string }) {
   return (
     <div className={styles.page}>
       <div className={styles.bar}>
-        <Link prefetch={false} href="/cards">
-          <Button variant="ghost" size="sm">
-            <Icon name="chevron-left" size="sm" aria-hidden />
-            <span>Cards</span>
-          </Button>
+        <Link prefetch={false} href="/cards" className={styles.back}>
+          <Icon name="chevron-left" size="sm" aria-hidden />
+          <span>Cards</span>
         </Link>
-        {mine ? (
+        {mine || member ? (
           <div className={styles.barActions}>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => sharing.open('1')}
-              aria-label="Share"
-            >
-              <Icon name="users" size="sm" aria-hidden />
-              <span>Share</span>
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
-              Edit
-            </Button>
+            {mine ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => sharing.open('1')}
+                aria-label="Share"
+              >
+                <Icon name="users" size="sm" aria-hidden />
+                <span className={styles.actionLabel}>Share</span>
+              </Button>
+            ) : null}
+            <Menu
+              open={menu}
+              onClose={() => setMenu(false)}
+              align="right"
+              aria-label="Card menu"
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Card menu"
+                  aria-haspopup="menu"
+                  aria-expanded={menu}
+                  onClick={() => setMenu(!menu)}
+                >
+                  <Icon name="ellipsis-vertical" size="sm" aria-hidden />
+                </Button>
+              }
+              items={
+                mine
+                  ? [
+                      { label: 'Edit card', icon: 'pencil', onSelect: () => setEditing(true) },
+                      { type: 'separator' },
+                      {
+                        label: 'Delete this card…',
+                        icon: 'trash-2',
+                        destructive: true,
+                        onSelect: () => setConfirming(true),
+                      },
+                    ]
+                  : [
+                      {
+                        label: 'Leave this card…',
+                        icon: 'log-out',
+                        destructive: true,
+                        onSelect: () => setLeaving(true),
+                      },
+                    ]
+              }
+            />
           </div>
         ) : null}
       </div>
-      <header className={styles.head}>
-        <h1 className={styles.title}>{card.shop}</h1>
-        {card.holder ? <p className={styles.sub}>{card.holder}</p> : null}
-        <p className={styles.sub}>
-          {KIND_LABELS[card.kind]}
-          {!view.data.own && view.data.by ? ` · From ${view.data.by}` : ''}
-        </p>
-      </header>
-      <CodeView
-        kind={card.kind}
-        code={card.code}
-        label={`${card.shop}: ${KIND_LABELS[card.kind]}`}
-      />
-      <p className={styles.number} aria-label="Number">
-        {card.number}
-      </p>
-      {card.note ? <p className={styles.note}>{card.note}</p> : null}
-      {problem ? <Alert variant="error">{problem}</Alert> : null}
-      {mine ? (
-        <div className={styles.actions}>
-          <Button variant="secondary" size="sm" onClick={() => setConfirming(true)}>
-            Delete this card…
-          </Button>
-        </div>
-      ) : view.data.role === 'member' ? (
-        <div className={styles.actions}>
-          <Button variant="secondary" size="sm" onClick={() => setLeaving(true)}>
-            Leave this card…
-          </Button>
+      {problem ? (
+        <div className={styles.column}>
+          <Alert variant="error">{problem}</Alert>
         </div>
       ) : null}
+      {/* The card as a thing: whose it is at the top, and beneath it what the till reads, on white in every theme. */}
+      <article className={styles.card}>
+        <header className={styles.head}>
+          <CardGlyph card={card} size="lg" />
+          <div className={styles.names}>
+            <h1 className={styles.title}>{card.shop}</h1>
+            {under ? <p className={styles.sub}>{under}</p> : null}
+          </div>
+        </header>
+        <div className={styles.till}>
+          <CodeView
+            kind={card.kind}
+            code={card.code}
+            label={`${card.shop}: ${KIND_LABELS[card.kind]}`}
+          />
+          <p className={styles.number} aria-label="Number">
+            {card.number}
+          </p>
+        </div>
+      </article>
+      {card.note ? <p className={styles.note}>{card.note}</p> : null}
       {mine && sharing.value === '1' ? (
         <CardShareDialog card={card} onClose={sharing.close} />
       ) : null}

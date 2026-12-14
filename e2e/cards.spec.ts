@@ -4,6 +4,7 @@ import {
   PHONE,
   accountOf,
   anotherDevice,
+  cardMenu,
   deviceRows,
   fillSignUp,
   keepKit,
@@ -167,7 +168,7 @@ test('a card opens with no network, and the screen is asked to stay on while it 
   await expect(page.getByRole('link', { name: /Tesco/ })).toBeVisible();
   // Deleting needs the server, and says so.
   await page.getByRole('link', { name: /Tesco/ }).click();
-  await page.getByRole('button', { name: 'Delete this card…' }).click();
+  await cardMenu(page, 'Delete this card…');
   await page.getByRole('button', { name: 'Delete the card' }).click();
   await expect(page.getByText('This needs a connection')).toBeVisible();
   await online(context);
@@ -180,7 +181,7 @@ test('its Admin changes a card, with a cleared note, and deletes it, which takes
   await open(page, baseURL);
   await addCard(page, { shop: 'Boots', number: '77', kind: 'Code 128' });
   await page.getByRole('link', { name: /Boots/ }).click();
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await cardMenu(page, 'Edit card');
   const edit = page.getByRole('dialog', { name: 'Change the card' });
   await edit.getByLabel('Shop or brand').fill('Boots Advantage');
   await edit.getByLabel('Name on the card (optional)').fill('A. Lovelace');
@@ -193,7 +194,7 @@ test('its Admin changes a card, with a cleared note, and deletes it, which takes
     .poll(async () => (await rowsOf(page))[0]?.shop, { timeout: 10_000 })
     .toBe('Boots Advantage');
   // The note cleared: it is gone from the card.
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await cardMenu(page, 'Edit card');
   await page
     .getByRole('dialog', { name: 'Change the card' })
     .getByLabel('Note (optional)')
@@ -210,10 +211,10 @@ test('its Admin changes a card, with a cleared note, and deletes it, which takes
   expect(await deviceRows(page, account, 'failed')).toEqual([]);
 
   // Delete asks first; Cancel keeps it, and Delete takes it from the server and the device.
-  await page.getByRole('button', { name: 'Delete this card…' }).click();
+  await cardMenu(page, 'Delete this card…');
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Boots Advantage' })).toBeVisible();
-  await page.getByRole('button', { name: 'Delete this card…' }).click();
+  await cardMenu(page, 'Delete this card…');
   await page.getByRole('button', { name: 'Delete the card' }).click();
   await expect(page).toHaveURL('/cards');
   await expect(page.getByText('No cards yet')).toBeVisible();
