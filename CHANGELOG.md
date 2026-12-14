@@ -6,6 +6,19 @@ All notable changes to Shopper are recorded here. The format follows [Keep a Cha
 Each version's section is also its GitHub release notes. It is written in the change that sets the version, dated that day, and a promotion
 titled `Release vX.Y.Z` is refused without it (RELEASING.md).
 
+## [0.9.3] - 2026-12-14
+
+### Fixed
+
+- **A QR code on a loyalty card is centred and large,** no longer small and against the left edge, on the card's screen and in shopping mode.
+- A card with a barcode no longer shows its number twice.
+
+### Changed
+
+- **The loyalty cards screens have a tidier look.** Each card in the list has the shape of a card, two abreast on a phone, and an open card shows
+  its shop, code and number together.
+- _Edit_ and _Delete this card…_ (or _Leave this card…_) are in the card's ⋯ menu; _Share_ stays beside it.
+
 ## [0.9.2] - 2026-12-13
 
 ### Fixed
