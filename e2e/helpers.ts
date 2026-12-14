@@ -451,3 +451,9 @@ export async function signOutFromMenu(page: Page): Promise<void> {
     });
   }).toPass({ timeout: 30_000 });
 }
+
+/** Chooses an entry of a card's own menu (its screen's ⋯): changing, deleting and leaving it are there. */
+export async function cardMenu(page: Page, item: string): Promise<void> {
+  await page.getByRole('button', { name: 'Card menu' }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+}

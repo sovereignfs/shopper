@@ -24,11 +24,12 @@ export function CodeView({
       <p className={styles.cannot}>This card’s code cannot be shown. Edit the card to fix it.</p>
     );
   return (
-    <div className={styles.code}>
+    <div className={shown.kind === 'qr' ? `${styles.code} ${styles.square}` : styles.code}>
       {shown.kind === 'qr' ? (
         <QrCode modules={shown.modules} label={label} />
       ) : (
-        <Barcode format={shown.format} value={shown.value} label={label} />
+        // The number is written beneath the code by whoever shows it, so the bars carry none of their own.
+        <Barcode format={shown.format} value={shown.value} label={label} showText={false} />
       )}
     </div>
   );

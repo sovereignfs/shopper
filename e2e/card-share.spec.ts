@@ -1,5 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test';
 import {
+  cardMenu,
   accountOf,
   anotherDevice,
   deviceRows,
@@ -154,9 +155,12 @@ test('a card is shared by a link, shown by the person it is shared with with not
   await expect(grace.page.getByRole('heading', { level: 1, name: 'Tesco' })).toBeVisible();
   await expect(grace.page.getByLabel('Number', { exact: true })).toHaveText('5901234123457');
   await expect(grace.page.getByRole('img', { name: /^Tesco: EAN-13/ })).toBeVisible();
-  for (const name of ['Edit', 'Share', 'Delete this card…'])
-    await expect(grace.page.getByRole('button', { name, exact: true })).toHaveCount(0);
-  await expect(grace.page.getByRole('button', { name: 'Leave this card…' })).toBeVisible();
+  await expect(grace.page.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0);
+  await grace.page.getByRole('button', { name: 'Card menu' }).click();
+  await expect(grace.page.getByRole('menuitem', { name: 'Leave this card…' })).toBeVisible();
+  for (const name of ['Edit card', 'Delete this card…'])
+    await expect(grace.page.getByRole('menuitem', { name })).toHaveCount(0);
+  await grace.page.keyboard.press('Escape');
 
   // The link was used up, and Ada's dialog now lists Grace.
   await page.reload();
@@ -221,10 +225,10 @@ test('a person who has a card can leave it, which asks first and takes it from t
   const grace = await accept(browser, base, url);
   const graceAccount = await accountOf(grace.page);
   await grace.page.getByRole('link', { name: /Aldi/ }).click();
-  await grace.page.getByRole('button', { name: 'Leave this card…' }).click();
+  await cardMenu(grace.page, 'Leave this card…');
   await grace.page.getByRole('button', { name: 'Cancel' }).click();
   await expect(grace.page.getByRole('heading', { level: 1, name: 'Aldi' })).toBeVisible();
-  await grace.page.getByRole('button', { name: 'Leave this card…' }).click();
+  await cardMenu(grace.page, 'Leave this card…');
   await grace.page.getByRole('button', { name: 'Leave the card' }).click();
   await expect(grace.page).toHaveURL(`${base}/cards`);
   await expect(grace.page.getByText('No cards yet')).toBeVisible();
