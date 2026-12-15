@@ -6,6 +6,16 @@ All notable changes to Shopper are recorded here. The format follows [Keep a Cha
 Each version's section is also its GitHub release notes. It is written in the change that sets the version, dated that day, and a promotion
 titled `Release vX.Y.Z` is refused without it (RELEASING.md).
 
+## [0.9.4] - 2026-12-15
+
+### Fixed
+
+- **In shopping mode on a phone, _Undo_ no longer covers _Finish shopping_.** After you tick something, the Undo bar floats above the bar at the
+  bottom, so you can finish at once.
+- **Shopper no longer keeps the address of everyone who opened an invitation link.** The counts behind its rate limits are now forgotten a day after
+  they began, as they were meant to be; a server that has run for a while clears the old ones within an hour of updating.
+- The description a browser shows for Shopper, and uses when you install it, no longer says "household".
+
 ## [0.9.3] - 2026-12-14
 
 ### Fixed
