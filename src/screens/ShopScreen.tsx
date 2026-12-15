@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Button,
   CheckableListRow,
@@ -25,7 +25,7 @@ import { ListGlyph } from './ListGlyph';
 import { ShopCard } from './ShopCard';
 import { shopEntry } from './shop-entry';
 import { useTitle } from './title';
-import { useUndo } from './Undo';
+import { useUndo, useUndoClearance } from './Undo';
 import { useWakeLock } from './wake-lock';
 import styles from './ShopScreen.module.css';
 import { useGo } from '../local/navigation';
@@ -71,6 +71,8 @@ function Shopping({ data }: { data: Found }) {
   const { client } = useLocal();
   const go = useGo();
   const offerUndo = useUndo();
+  const finishBar = useRef<HTMLDivElement>(null);
+  useUndoClearance(finishBar);
   const editing = useItemParam();
   const { list, items, categories, me } = data;
   useTitle([`Shopping ${list.name}`]);
@@ -205,7 +207,7 @@ function Shopping({ data }: { data: Found }) {
         ) : null}
 
         {/* Always in reach: the bar sticks to the bottom of the content, above a phone's safe area, with the basket's count (RFC 0005). */}
-        <div className={styles.finish}>
+        <div className={styles.finish} ref={finishBar}>
           <span className={styles.finishCount}>{bought.length} in basket</span>
           <Button size="lg" onClick={() => (bought.length === 0 ? leave() : setFinishing(true))}>
             Finish shopping
