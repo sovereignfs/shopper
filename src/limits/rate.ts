@@ -13,7 +13,9 @@ import * as sqliteSchema from '../db/schema/sqlite';
  * A count is made in one statement (insert, or update the row that is there), so that many at once cannot all be let through by each reading a count
  * that the others have not added to. A count that is refused still counts: asking again at once does not get nearer to being let in.
  *
- * The rules are the caller's; this knows nothing of what is limited.
+ * The rules are the caller's; this knows nothing of what is limited. **Rows whose window is long over are swept by a job** (`rateBucketSweepJob`,
+ * `./job.ts`), not by the limiter: every route makes a limiter of its own for one request, so a limiter never counts enough to sweep itself, and a
+ * holder's row (an address, for opening links) would otherwise be kept for ever.
  */
 export interface Rule {
   limit: number;
@@ -30,14 +32,15 @@ export interface Limiter {
 const table = (database: Database) =>
   database.dialect === 'postgres' ? postgresSchema.rateBucket : sqliteSchema.rateBucket;
 
-/** How often (in counts made by one limiter) it sweeps up the rows whose window is long over. */
-const SWEEP_EVERY = 200;
 /** A row whose window began this long ago is of no use to any rule. */
 export const KEEP_MS = 24 * 60 * 60 * 1000;
 
-export class RateLimiter implements Limiter {
-  private takes = 0;
+/** Forget the rows whose window began more than a day before `now`. Safe to run twice, and from two processes at once. */
+export async function sweepRateBuckets(database: Database, now: number): Promise<void> {
+  await dbRun(database, sql`DELETE FROM ${table(database)} WHERE window_start < ${now - KEEP_MS}`);
+}
 
+export class RateLimiter implements Limiter {
   constructor(
     private readonly database: Database,
     private readonly now: () => number = Date.now,
@@ -53,7 +56,6 @@ export class RateLimiter implements Limiter {
             window_start = CASE WHEN ${now} - b.window_start >= ${rule.windowMs} THEN ${now} ELSE b.window_start END
           RETURNING "count", window_start AS "windowStart"`,
     );
-    if (++this.takes % SWEEP_EVERY === 0) await this.sweep();
     const row = rows[0];
     if (!row) throw new Error('a rate limit could not be counted');
     if (Number(row.count) <= rule.limit) return { ok: true };
@@ -62,9 +64,6 @@ export class RateLimiter implements Limiter {
 
   /** Forget the rows whose window began more than a day ago. */
   async sweep(): Promise<void> {
-    await dbRun(
-      this.database,
-      sql`DELETE FROM ${table(this.database)} WHERE window_start < ${this.now() - KEEP_MS}`,
-    );
+    await sweepRateBuckets(this.database, this.now());
   }
 }

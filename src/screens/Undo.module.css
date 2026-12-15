@@ -1,8 +1,10 @@
 .bar {
   position: fixed;
-  /* Clear of the phone's footer, whose height it publishes (`--sv-shell-footer-height`); none on a wide screen. */
+  /* Clear of the phone's footer, whose height it publishes (`--sv-shell-footer-height`; none on a wide screen), and of a bar of the screen's own at the
+     bottom (`--undo-clearance`, from `useUndoClearance`: shopping mode's Finish shopping). */
   bottom: calc(
-    var(--sv-shell-footer-height, 0px) + env(safe-area-inset-bottom, 0px) + var(--sv-space-6)
+    var(--sv-shell-footer-height, 0px) + var(--undo-clearance, 0px) +
+      env(safe-area-inset-bottom, 0px) + var(--sv-space-6)
   );
   left: 50%;
   z-index: 50;

@@ -3,5 +3,5 @@ export const site = {
   name: 'Shopper',
   title: 'Shopper',
   description:
-    "Your household's shopping lists, working in the shop with no signal, and remembering what you buy",
+    'Shopping lists you share one by one, that work in the shop with no signal and remember what you buy',
 } as const;

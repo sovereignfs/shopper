@@ -268,6 +268,27 @@ test.describe('on a phone', () => {
     ).toBe(true);
     await expect(page.getByRole('button', { name: 'Finish shopping' })).toBeInViewport();
   });
+
+  test('the Undo bar after a tick floats above Finish shopping, not over it', async ({
+    page,
+    baseURL,
+  }) => {
+    await inTheShop(page, baseURL, [
+      { name: 'Milk', category: 'dairy-eggs' },
+      { name: 'Bread', category: 'bakery' },
+    ]);
+    await page.getByRole('checkbox', { name: /Milk/ }).click();
+    const undo = page
+      .getByRole('status')
+      .filter({ has: page.getByRole('button', { name: 'Undo' }) });
+    await expect(undo).toBeVisible();
+    const bar = await undo.boundingBox();
+    const finish = await page.getByRole('button', { name: 'Finish shopping' }).boundingBox();
+    expect(bar && finish && bar.y + bar.height <= finish.y).toBe(true);
+    // And Finish shopping can still be pressed while Undo is shown.
+    await page.getByRole('button', { name: 'Finish shopping' }).click();
+    await expect(page.getByRole('dialog', { name: 'Finish shopping' })).toBeVisible();
+  });
 });
 
 test('Escape closes the add field, Finish shopping stays reachable above the last row of forty, and the bar says what is in the basket', async ({

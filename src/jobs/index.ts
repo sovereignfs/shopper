@@ -1,13 +1,14 @@
 import type { Config } from '../config';
+import { rateBucketSweepJob } from '../limits/job';
 import { pushOutboxJob } from '../push/job';
 import { JobRunner, realDeps, type JobDefinition, type RunnerDeps } from './runner';
 
 /**
- * Every job the app has. Each task that has one adds it here. **0.1.0 has none:** the key rotation runs at start-up (`instrumentation-node.ts`), and
+ * Every job the app has. Each task that has one adds it here: the push outbox (RFC 0002) and the sweep of the rate limits' rows (`src/limits/job.ts`). The key rotation runs at start-up (`instrumentation-node.ts`), and
  * the jobs that wait for the clock arrive in phase 2: finishing trips (7.2), the mail (9.1), the digest and the trimming of notices (9.3, 9.2) and
  * pruning the history (6.6).
  */
-export const jobs: readonly JobDefinition[] = [pushOutboxJob];
+export const jobs: readonly JobDefinition[] = [pushOutboxJob, rateBucketSweepJob];
 
 /**
  * Starts the jobs, or says why not. `SHOPPER_WORKER=off` runs nothing in this process: when several share a database, one runs the jobs and the

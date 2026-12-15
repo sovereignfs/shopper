@@ -1,7 +1,9 @@
 'use client';
 
 import {
+  type CSSProperties,
   type ReactNode,
+  type RefObject,
   createContext,
   useCallback,
   useContext,
@@ -26,6 +28,8 @@ interface Offer {
 }
 
 const Context = createContext<((message: string, undo: Offer['undo']) => void) | null>(null);
+/** Says how tall a bar fixed to the bottom of the screen is, which the Undo bar must float above (shopping mode's _Finish shopping_). */
+const ClearanceContext = createContext<((px: number) => void) | null>(null);
 
 export const UNDO_MS = 5000;
 
@@ -35,8 +39,29 @@ export function useUndo(): (message: string, undo: Offer['undo']) => void {
   return offer;
 }
 
+/**
+ * **Keeps the Undo bar clear of a bar of the screen's own at the bottom** (shopping mode's _Finish shopping_), which would otherwise be covered on a
+ * phone: the bar floats above `ref`'s height while the screen is shown.
+ */
+export function useUndoClearance(ref: RefObject<HTMLElement | null>): void {
+  const setClearance = useContext(ClearanceContext);
+  useEffect(() => {
+    const element = ref.current;
+    if (!setClearance || !element) return;
+    const measure = () => setClearance(element.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      setClearance(0);
+    };
+  }, [ref, setClearance]);
+}
+
 export function UndoProvider({ children }: { children: ReactNode }) {
   const [current, setCurrent] = useState<(Offer & { id: number }) | null>(null);
+  const [clearance, setClearance] = useState(0);
   const counter = useRef(0);
 
   const offer = useCallback((message: string, undo: Offer['undo']) => {
@@ -52,11 +77,16 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => offer, [offer]);
   return (
     <Context.Provider value={value}>
-      {children}
+      <ClearanceContext.Provider value={setClearance}>{children}</ClearanceContext.Provider>
       {current
         ? // Drawn inside the shell, where the phone's footer publishes its height, so that the bar floats above the footer and not under it.
           createPortal(
-            <div className={styles.bar} role="status" aria-live="polite">
+            <div
+              className={styles.bar}
+              role="status"
+              aria-live="polite"
+              style={{ '--undo-clearance': `${clearance}px` } as CSSProperties}
+            >
               <span>{current.message}</span>
               <Button
                 variant="secondary"
