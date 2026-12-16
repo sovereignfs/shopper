@@ -6,6 +6,14 @@ All notable changes to Shopper are recorded here. The format follows [Keep a Cha
 Each version's section is also its GitHub release notes. It is written in the change that sets the version, dated that day, and a promotion
 titled `Release vX.Y.Z` is refused without it (RELEASING.md).
 
+## [0.9.5] - 2026-12-16
+
+### Fixed
+
+- **On a phone, a page no longer opens with the wide screen's sidebar across it.** Shopper draws a phone's header and footer from the first paint,
+  where the sidebar covered most of the screen until the page had loaded.
+- The launcher, the bell and your avatar at the top of a wide screen are spaced further apart, so they no longer read as one control.
+
 ## [0.9.4] - 2026-12-15
 
 ### Fixed
